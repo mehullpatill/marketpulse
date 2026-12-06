@@ -52,6 +52,7 @@ The following decisions are binding for implementation planning. Earlier recomme
 
 ### 1.4 Leads and opportunities
 
+- Website-form leads go to the company owner; if the company has no owner the lead is unassigned and Sales Managers and Admins are notified.
 - Leads require a company association; contact association is optional.
 - Leads support assignment, status changes, notes/follow-ups, and conversion.
 - Opportunity value is supported.
