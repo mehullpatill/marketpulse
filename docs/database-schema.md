@@ -1,10 +1,10 @@
-# MarketPulse — Proposed Database Schema
+# MarketPulse — Database Schema
 
-**Status:** Design proposal for review; not an implementation authorization.  
+**Status:** Approved v1.0, 7 December 2026  
 **Source of truth:** `docs/requirements-v1.0.md` and `docs/open-unknowns.md`.  
-**Classification key:** **Verified** = explicitly stated in the frozen requirements/addendum; **Assumption** = necessary interpretation not explicitly settled; **Recommendation** = proposed design choice, not a requirement; **Unknown** = must remain undecided pending the listed planning phase.
+**Classification key:** **Verified** = explicitly stated in `docs/requirements-v1.0.md`; **Approved** = a schema/design choice explicitly confirmed in this conversation; **Assumption** = necessary interpretation not explicitly settled; **Recommendation** = proposed design choice, not a requirement; **Unknown** = must remain undecided pending the listed planning phase.
 
-> **Important:** This document proposes a schema, not a new requirements freeze. In particular, U-05 field lists below are proposals for approval only. U-06 campaign calculations and U-08/U-09 reminder scheduling details remain open. No implementation code is authorized.
+ > **Important:** This is the approved database schema baseline for v1.0. The U-05 field lists are approved; the activity metadata key allowlist is deferred to the API contract. U-06 is closed. U-08/U-09 reminder scheduling details remain open. No implementation code is authorized.
 
 ## 1. Design overview and decisions
 
@@ -13,7 +13,7 @@
 | Collections | Users, Companies, Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, Notifications | **Verified** — these cover the requested platform domains. |
 | Additional collections | None proposed | **Recommendation** — the requirements can be met without separate Visitors, ReminderLogs, or IntentScore collections. |
 | Timestamps | Every collection has `createdAt` and `updatedAt` BSON Dates | **Recommendation** — consistent auditability; requirements request timestamps on every collection in this schema task. |
-| User-manager relationship | `Users.managerId` points from each Sales Representative to exactly one relevant Sales Manager | **Recommendation (user-approved design decision)** — one manager per rep is confirmed for team dashboards and relevant-manager notifications. |
+| User-manager relationship | `Users.managerId` points from each Sales Representative to exactly one relevant Sales Manager | **Approved** — one manager per rep is confirmed for team dashboards and relevant-manager notifications. |
 | Visitor identity | `Contacts.visitorId` stores the stable identifier collected by the demo-website form; Activities also stores the visitorId observed for each event | **Recommendation** — no separate visitor collection is needed for the stated demo simulation. A contact may have no visitorId until identified. |
 | Intent score | Company stores a backend-maintained score and per-event-type breakdown; tier is derived from score | **Recommendation** — makes company lists/dashboards efficient while retaining an auditable breakdown. Activities are the event evidence. |
 | Event uniqueness | Every Activity is inserted; `idempotencyKey` makes ingestion retries safe; an atomic conditional Company update awards each event type once per company | **Recommendation** — separates event history from score-once enforcement without a second unique score key. |
@@ -21,7 +21,7 @@
 | Task Overdue | Do not persist Overdue in the status field. Derive it from due date and Pending/In Progress at query/service time | **Verified** — Overdue is derived; Completed remains Completed. |
 | Reminder dedupe | Store reminder notification in Notifications with a unique `dedupeKey = taskId:YYYY-MM-DD` | **Recommendation** — Notifications are already persisted and reminder deduplication is required; no separate reminder collection. |
 | Campaign purge totals | Store cumulative `purgedEnquiryCount` and `purgedConversionCount` on Campaigns, incremented at each member-company purge | **Recommendation** — concrete counters preserve totals across repeated purges without overwriting a one-time snapshot. |
-| Campaign target | Campaign has `targetMetric` and `targetValue`; supported metric examples include enquiries and conversions | **Verified** for configurable metric/count and examples; exact counting/attribution rules are **Unknown (U-06)**. |
+| Campaign target | Campaign has `targetMetric` and `targetValue`; supported metrics are enquiries and conversions; target is reached at count >= targetValue and notification is sent once | **Approved** — U-06 campaign metric and target rules. |
 
 ## 2. Collection schemas
 
@@ -35,11 +35,11 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — user identity |
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 120 chars | **Recommendation** — user profile |
-| `email` | String | Yes | — | — | — | Trim, lowercase, valid email; unique index | **Assumption** — login identifier; exact login identifier not specified |
+| `email` | String | Yes | — | — | — | Trim, lowercase, valid email; unique index | **Recommendation** — email is the proposed login identifier; the frozen requirements do not specify the login identifier |
 | `passwordHash` | String | Yes | — | — | — | Store secure password hash only; never plaintext | **Verified** — passwords securely hashed |
 | `role` | String | Yes | `Sales Representative` | `Admin`, `Sales Manager`, `Marketing Manager`, `Sales Representative` | — | Registration must ignore/reject client-supplied role; only Admin approval flow may assign/change role | **Verified** — U-01/U-02 and role-based access |
-| `status` | String | Yes | `Pending` | `Pending`, `Active`, `Rejected`, `Disabled` | — | Only Active users may authenticate/serve as replacements; Pending until Admin approval | **Recommendation (user-approved design decision)** — all four lifecycle statuses confirmed |
-| `managerId` | ObjectId | Conditional | null | — | Users._id | Required for each Sales Representative; referenced user must be Active and have role Sales Manager; cannot reference self | **Recommendation (user-approved design decision)** — exactly one relevant manager per Sales Representative |
+| `status` | String | Yes | `Pending` | `Pending`, `Active`, `Rejected`, `Disabled` | — | Only Active users may authenticate/serve as replacements; Pending until Admin approval | **Approved** — all four lifecycle statuses confirmed |
+| `managerId` | ObjectId | Conditional | null | — | Users._id | Required for each Sales Representative; referenced user must be Active and have role Sales Manager; cannot reference self | **Approved** — exactly one relevant manager per Sales Representative |
 | `approvedBy` | ObjectId | No | null | — | Users._id | Set by approving Admin | **Recommendation** — approval audit |
 | `approvedAt` | Date | No | null | — | — | Required when status becomes Active | **Recommendation** — approval audit |
 | `lastLoginAt` | Date | No | null | — | — | Valid Date | **Recommendation** — operational audit |
@@ -58,7 +58,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Status + createdAt | `{ status: 1, createdAt: -1 }` | Admin pending-registration queue |
 | _id | Built-in unique | User lookup and references |
 
-**Manager relationship:** **Recommendation (user-approved design decision)** — each Sales Representative has exactly one `managerId`. The referenced user must be an Active Sales Manager. This supports team dashboard scoping and notification routing.
+**Manager relationship:** **Approved** — each Sales Representative has exactly one `managerId`. The referenced user must be an Active Sales Manager. This supports team dashboard scoping and notification routing.
 
 ### 2.2 Companies
 
@@ -68,18 +68,18 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — company identity |
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — company profile |
-| `domain` | String | No | absent | — | — | Normalize lowercase/hostname; optional and non-unique unless a later requirement changes this | **Recommendation (user-approved design decision)** — domain is optional |
-| `industry` | String | No | null | Proposed: `Technology`, `Financial Services`, `Healthcare`, `Manufacturing`, `Retail`, `Education`, `Telecommunications`, `Media & Entertainment`, `Professional Services`, `Construction & Real Estate`, `Transportation & Logistics`, `Energy & Utilities`, `Hospitality & Travel`, `Government & Public Sector`, `Nonprofit`, `Other` | — | Must be one of the proposed fixed-list values; list is **Recommendation for user approval**, not frozen | **Recommendation** — company profile, filtering and analytics |
+| `domain` | String | No | absent | — | — | Normalize lowercase/hostname; optional and non-unique unless a later requirement changes this | **Approved** — domain is optional |
+| `industry` | String | No | null | `Technology`, `Financial Services`, `Healthcare`, `Manufacturing`, `Retail`, `Education`, `Telecommunications`, `Media & Entertainment`, `Professional Services`, `Construction & Real Estate`, `Transportation & Logistics`, `Energy & Utilities`, `Hospitality & Travel`, `Government & Public Sector`, `Nonprofit`, `Jewellery`, `Wholesale & Distribution`, `Other` | — | Must be one of the approved fixed-list values | **Approved** — fixed industry list confirmed |
 | `website` | String | No | null | — | — | Valid HTTP(S) URL when present | **Recommendation** — company profile |
-| `ownerId` | ObjectId | No | absent | — | Users._id | If present, must reference an Active Sales Representative or Sales Manager | **Recommendation (user-approved design decision)** — owner is optional; allowed owner roles confirmed |
+| `ownerId` | ObjectId | No | absent | — | Users._id | If present, must reference an Active Sales Representative or Sales Manager | **Approved** — owner is optional; allowed owner roles confirmed |
 | `archivedAt` | Date | No | null | — | — | null means active; otherwise archive timestamp | **Verified** — archive lifecycle |
-| `archivedBy` | ObjectId | No | null | — | Users._id | Set with archivedAt; actor must be authorized | **Verified** — explicitly requested archive actor field in schema task |
+| `archivedBy` | ObjectId | No | null | — | Users._id | Set with archivedAt; actor must be authorized | **Recommendation** — records the actor who archived the company |
 | `purgeEligibleAt` | Date | No | null | — | — | On archive set to archivedAt + 30 days; do not purge before this timestamp | **Verified** — 30-day retention; **Recommendation** for materialized eligibility date |
 | `intentScore` | Number | Yes | 0 | — | — | Integer 0–80; backend-maintained only | **Verified** — backend score, raw max 80; **Recommendation** for cached score field |
 | `location` | String | No | absent | — | — | Trim; normalized searchable location string | **Recommendation** — company location filtering |
 | `employeeCount` | Number | No | absent | — | — | Positive integer | **Recommendation** — company firmographic profile |
-| `annualRevenue` | Decimal128 | No | absent | — | — | Non-negative; currency/unit convention must be consistent and is **Unknown** | **Recommendation** — firmographic sorting |
-| `companySize` | String | No | null | `Small`, `Medium`, `Large` | — | One of the listed values; derive from employeeCount only if mapping is later approved | **Recommendation** — company size filtering |
+| `annualRevenue` | Decimal128 | No | absent | INR (rupees) | — | Non-negative; store rupee amounts as Decimal128; no per-company currency field | **Approved** — one currency, INR, stored in rupees as Decimal128 |
+| `companySize` | String | No | null | `Small`, `Medium`, `Large` | — | Backend-derived and stored: employeeCount < 50 = Small; 50–249 = Medium; employeeCount >= 250 = Large. Recompute whenever employeeCount changes; reject client-supplied companySize. If employeeCount is absent, companySize is absent. | **Approved** — companySize derivation and write policy |
 | `accountStatus` | String | No | `Prospect` | `Prospect`, `Customer`, `Inactive` | — | One of the listed values | **Recommendation** — account lifecycle segmentation |
 | `intentBreakdown` | Object | Yes | All flags/counts zero | — | — | Fixed scored flags: homepageVisit, productPageVisit, pricingPageVisit, brochureDownload, contactFormSubmission (each 0/1); repeatVisit is a non-negative display count; total scored points must equal intentScore | **Verified** — once-per-event-type scoring and repeat visits display-only; **Recommendation** for breakdown shape |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
@@ -110,16 +110,16 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — contact identity |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Must reference an existing, non-purged company; reject create/update against archived company | **Verified** — contacts belong to company; archive/purge lifecycle |
-| `firstName` | String | Yes | — | — | — | Trim; non-empty; proposed max 100 chars | **Recommendation** — proposed U-05 field |
-| `lastName` | String | No | null | — | — | Trim; proposed max 100 chars | **Recommendation** — proposed U-05 field |
-| `email` | String | No | null | — | — | Valid email; normalize lowercase; duplicate policy scoped to company requires approval | **Recommendation** — proposed U-05 field |
-| `phone` | String | No | null | — | — | Normalize; validate reasonable international format; do not assume one country code | **Recommendation** — proposed U-05 field |
-| `jobTitle` | String | No | null | — | — | Trim; proposed max 120 chars | **Recommendation** — proposed U-05 field |
-| `visitorId` | String | No | null | — | — | Opaque stable ID issued/accepted by demo website; do not use email/password as visitorId; index when present | **Recommendation** — links identified demo visitor to contact without a Visitors collection |
+| `firstName` | String | Yes | — | — | — | Trim; non-empty; max 100 chars | **Approved** — U-05 field |
+| `lastName` | String | No | null | — | — | Trim; max 100 chars | **Approved** — U-05 field |
+| `email` | String | No | null | — | — | Valid email; normalize lowercase; no uniqueness constraint | **Approved** — U-05 field; email is non-unique |
+| `phone` | String | No | null | — | — | Normalize; validate reasonable international format; do not assume one country code | **Approved** — U-05 field |
+| `jobTitle` | String | No | null | — | — | Trim; max 120 chars | **Approved** — U-05 field |
+| `visitorId` | String | No | absent | — | — | Opaque stable visitor identity; do not use email/password; unique across Contacts when stored as a string using a partial unique index | **Approved** — visitorId identity and partial unique index |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
 
-**Visitor identification flow:** The demo form identifies a visitor using `visitorId` (and available `sessionId`). Find the matching Contact by `visitorId`, then find Activities with the same `visitorId` and/or `sessionId` whose `companyId` is null. Back-fill those Activities with the Contact’s `companyId` (and optional `contactId`) before applying score contributions. Score each newly identified event using the atomic Company conditional-update rule above; the first successful identification/back-fill wins. Subsequent identify attempts must not score the same event again. **Recommendation:** no separate Visitors collection is needed for this simulation; `Contacts.visitorId` is the identity lookup and Activities retain anonymous event history.
+**Visitor identification flow:** `visitorId` is the visitor identity. Resolve the Contact by exact `visitorId`, then back-fill only anonymous Activities with that same `visitorId`; `sessionId` may further group events within that visitor but is never an identity key. Never match, merge, or back-fill events across different `visitorId` values, even when `sessionId` values are equal. Score each newly identified event using the atomic Company conditional-update rule; the first successful identification/back-fill wins. Subsequent identify attempts must not score the same event again. No separate Visitors collection is used.
 
 **Contact deletion rule:** **Verified** — deletion is blocked while Leads reference the contact. Before deletion, reassign every associated lead to another contact belonging to the same company; if no eligible contact exists, return a clear error. Enforce this in the service transaction/operation, not with an index alone. Keep `Leads.contactId` indexed.
 
@@ -128,32 +128,32 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Index | Type / keys | Query supported |
 |---|---|---|
 | Company contacts | `{ companyId: 1, lastName: 1, firstName: 1 }` | List/search contacts within a company; find same-company replacement contact |
-| Visitor ID | Partial `{ visitorId: 1 }`, filter `{ visitorId: { $type: "string" } }` | Resolve identified visitor to a contact when visitorId is present |
-| Email within company | Non-unique `{ companyId: 1, email: 1 }` | Find contacts by company/email; **Recommendation (user-approved design decision)** — contact email is not unique |
+| Visitor ID | Unique partial `{ visitorId: 1 }`, filter `{ visitorId: { $type: "string" } }` | Enforce one Contact per string visitorId and resolve identified visitor |
+| Email | Plain non-unique `{ email: 1 }` | Find contacts by email; no uniqueness constraint |
 | _id | Built-in unique | Contact lookup and Lead references |
 
 ### 2.4 Leads
 
 **Purpose:** Sales enquiries/opportunities, assignment, status lifecycle, and permanent campaign attribution.
 
-> **U-05 approval required:** Every proposed Lead field below is a candidate field list, not a finalized schema requirement. The frozen requirements only establish company association, optional contact association, assignment, status changes, notes/follow-ups, conversion, opportunity value, and campaign attribution.
+**U-05 status: Approved.** The Contacts, Leads and Activities field lists and field-level schema decisions in this document are approved. The event-specific Activity metadata key allowlist will be defined in the API contract.
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — lead identity |
-| `title` | String | Proposed yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation — U-05 proposal** |
+| `title` | String | Yes | — | — | — | Trim; non-empty; max 200 chars | **Approved** — required U-05 field |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Required; must reference existing non-purged company; company must be active for new lead creation | **Verified** — company association required |
 | `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact.companyId must equal lead.companyId | **Verified** — contact optional; same-company integrity is **Recommendation** |
-| `assignedTo` | ObjectId | No | absent | — | Users._id | If present, must reference an Active Sales Representative or Sales Manager; reassignment must obey authorization | **Recommendation (user-approved design decision)** — assignment is optional and allowed roles are confirmed |
+| `assignedTo` | ObjectId | No | absent | — | Users._id | If present, must reference an Active Sales Representative or Sales Manager; reassignment must obey authorization | **Approved** — assignment is optional and allowed roles are confirmed |
 | `status` | String | Yes | `New` | `New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Converted`, `Lost` | — | Only Admin/Sales Manager may reopen Converted/Lost; otherwise status transitions are allowed per freeze | **Verified** — exact statuses and final-state rule |
 | `estimatedValue` | Decimal128 | No | 0 | — | — | Non-negative; avoid binary floating-point for currency | **Verified** — opportunity value supported; type is **Recommendation** |
-| `currency` | String | Conditional | — | ISO 4217 code | — | Required when estimatedValue is set above zero; uppercase three-letter code | **Recommendation — U-05 proposal** |
-| `expectedCloseDate` | Date | No | null | — | — | Valid date | **Recommendation — U-05 proposal** |
-| `source` | String | No | null | — | — | Proposed controlled values require product approval; do not invent enum yet | **Recommendation — U-05 proposal** |
-| `campaignId` | ObjectId | No | null | — | Campaigns._id | Set when lead is created within relevant campaign dates; immutable after attribution | **Verified** — permanent campaign attribution; exact eligibility boundary is **Unknown (U-06)** |
-| `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Set server-side; never trust caller-supplied creator | **Recommendation — U-05 proposal** |
+| `currency` | String | No | null | ISO 4217 code | — | If present, uppercase three-letter code | **Approved** — U-05 field |
+| `expectedCloseDate` | Date | No | null | — | — | Valid date | **Approved** — U-05 field |
+| `source` | String | No | null | `website_form`, `campaign`, `referral`, `manual`, `other` | — | Must be one of the listed values when present | **Approved** — U-05 field and source enum |
+| `campaignId` | ObjectId | No | null | — | Campaigns._id | Set when a qualifying website form submission originates within the inclusive campaign date window; immutable after attribution | **Approved** — permanent campaign attribution and U-06 eligibility |
+| `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Set server-side; never trust caller-supplied creator | **Approved** — required U-05 field |
 | `notes` | Array of embedded objects | No | [] | — | Each item.authorId → Users._id | Proposed shape: `{ body, authorId, createdAt }`; body non-empty; no credentials/sensitive data | **Verified** — notes/follow-ups supported; embedded representation is **Recommendation** |
-| `convertedAt` | Date | No | null | — | — | Set when status becomes Converted; clear only on authorized reopen if approved | **Recommendation — U-05 proposal** |
+| `convertedAt` | Date | No | null | — | — | Set when status becomes Converted; clear when an authorized user reopens the lead | **Approved** — U-05 field |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
 
@@ -168,21 +168,21 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Company + createdAt | `{ companyId: 1, createdAt: -1 }` | Company lead history and date-window queries |
 | _id | Built-in unique | Lead lookup |
 
-**Website-form lead routing:** **Verified (user-approved requirements update)** — create the Lead with `assignedTo = company.ownerId` when the company has an owner. If `ownerId` is absent, create the Lead with `assignedTo` absent and notify Sales Managers and Admins. **Recommendation:** route those notifications to all Active Sales Managers and Admins.
+**Website-form lead routing:** **Verified** — create the Lead with `assignedTo = company.ownerId` when the company has an owner. If `ownerId` is absent, create the Lead with `assignedTo` absent and notify Sales Managers and Admins. **Recommendation:** route those notifications to all Active Sales Managers and Admins.
 
-**Notes/follow-ups:** **Recommendation (user-approved design decision)** — notes/follow-ups are embedded in `Lead.notes`; no separate Notes collection is proposed.
+**Notes/follow-ups:** **Approved** — notes/follow-ups are embedded in `Lead.notes`; no separate Notes collection is proposed.
 
 ### 2.5 Activities
 
 **Purpose:** Demo-website visitor events, event display/history, and auditable intent-scoring inputs.
 
-> **U-05 approval required:** The event field list and event-specific metadata validation below are proposals. The frozen requirements establish the kinds of data Activity records should support, but not a final event schema.
+**U-05 status: Approved.** Activity fields and schema decisions are approved. The event-specific metadata key allowlist is deferred to the API contract.
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Recommendation** — event identity |
 | `companyId` | ObjectId | No | absent | — | Companies._id | Absent for anonymous events; when identified, reference a non-purged active company. Back-fill matching anonymous events before scoring | **Recommendation** — anonymous activity capture and identification workflow |
-| `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact must belong to companyId | **Recommendation — U-05 proposal** |
+| `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact must belong to companyId | **Approved** — U-05 field |
 | `visitorId` | String | Conditional | null | — | Contacts.visitorId (logical match) | Required for visitor-tracked web events; opaque identifier; no sensitive data | **Verified** for visitor identification; field choice is **Recommendation** |
 | `eventType` | String | Yes | — | `homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, `contact_form_submission`, `repeat_visit` | — | Reject unknown event types; server maps event type to score value | **Verified** — scoring event types; canonical enum spelling is **Recommendation** |
 | `page` | String | No | null | — | — | Relative path or validated URL; proposed max 500 chars | **Verified** — page context; validation is **Recommendation** |
@@ -225,20 +225,23 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — campaign profile |
 | `description` | String | No | null | — | — | Proposed max 2000 chars | **Recommendation** — campaign profile |
 | `status` | String | Yes | `Draft` | `Draft`, `Active`, `Completed` | — | Only listed values; transition policy beyond statuses is not specified | **Verified** — campaign statuses |
-| `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Server-set; creator must be authorized | **Recommendation** — campaign creator notification |
-| `startAt` | Date | Yes | — | — | — | Valid Date; endAt must be >= startAt | **Assumption** — needed to evaluate campaign dates/attribution |
-| `endAt` | Date | Yes | — | — | — | Valid Date; >= startAt | **Assumption** — needed to evaluate campaign dates/attribution |
+| `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Server-set; creator must be authorized | **Verified** — campaign-target notification recipient includes campaign creator |
+| `startAt` | Date | Yes | — | — | — | Calendar date; inclusive from start of date in the single configured application timezone; endAt must be >= startAt | **Approved** — calendar-date campaign boundary |
+| `endAt` | Date | Yes | — | — | — | Calendar date; inclusive through end of date in the single configured application timezone; >= startAt | **Approved** — calendar-date campaign boundary |
 | `audienceCriteria` | Object | Yes | `{}` | — | — | Optional keys only: `industry`, `location`, `minIntentScore`, `companySize`; validate industry/size enums and minIntentScore 0–80; reject arbitrary operators | **Recommendation** — explicit audience criteria proposal |
-| `targetMetric` | String | Yes | — | Proposed: `enquiries`, `conversions` | — | Configurable metric; final supported enum and counting definition require U-06 | **Verified** for configurable metric/examples; exact metric enum is **Assumption** |
+| `targetMetric` | String | Yes | — | `enquiries`, `conversions` | — | Configurable campaign target metric | **Approved** — U-06 metric definitions |
 | `targetValue` | Number | Yes | — | — | — | Positive integer; represents count target | **Verified** — configurable target count; validation is **Recommendation** |
-| `purgedEnquiryCount` | Number | Yes | 0 | — | — | Non-negative integer; increment by the purged company’s attributed enquiry total at each purge; calculation remains subject to U-06 | **Recommendation** — cumulative purge-protected enquiry total |
-| `purgedConversionCount` | Number | Yes | 0 | — | — | Non-negative integer; increment by the purged company’s attributed conversion total at each purge; calculation remains subject to U-06 | **Recommendation** — cumulative purge-protected conversion total |
+| `targetReachedAt` | Date | No | absent | — | — | Absent until target is reached; set by atomic conditional update filtered on `_id` and `targetReachedAt` absent | **Approved** — once-only target notification guard |
+| `purgedEnquiryCount` | Number | Yes | 0 | — | — | Non-negative integer; increment by the purged company’s attributed enquiry total at each purge | **Recommendation** — cumulative purge-protected enquiry total |
+| `purgedConversionCount` | Number | Yes | 0 | — | — | Non-negative integer; increment by the purged company’s attributed conversion total at each purge | **Recommendation** — cumulative purge-protected conversion total |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
 
-**Campaign reporting:** Calculate current enquiry and conversion totals by aggregating Leads attributed through `Lead.campaignId`; do not persist `enquiryCount` or `conversionCount`. Reported total = aggregate over currently retained attributed Leads + the respective cumulative `purgedEnquiryCount` / `purgedConversionCount`. The purge counters preserve the contribution of leads removed during company purge. Exact metric definitions remain **Unknown (U-06)**.
+**Campaign reporting:** An enquiry is a Lead attributed to the campaign that originated from a website contact-form submission with `source = website_form`, within the campaign date range (start and end inclusive). The campaign is eligible from the start of `startAt` through the end of `endAt`, interpreted in the single configured application timezone. A conversion is an attributed Lead with status `Converted`. Calculate current totals by aggregating retained attributed Leads; add cumulative `purgedEnquiryCount` / `purgedConversionCount` to preserve totals after company purge. If an open Lead already exists for the same company and campaign, a new form submission creates an Activity but no new Lead.
 
-**Purge totals:** **Recommendation** — at each company purge, calculate the purged company’s attributed enquiry/conversion contribution for each affected campaign and atomically increment `Campaign.purgedEnquiryCount` and `Campaign.purgedConversionCount`. Reported campaign totals add these cumulative counters to the aggregation over retained attributed Leads. Exact contribution calculations remain **Unknown (U-06)**.
+**Purge totals:** **Recommendation** — at each company purge, calculate the purged company’s attributed enquiry/conversion contribution for each affected campaign and atomically increment `Campaign.purgedEnquiryCount` and `Campaign.purgedConversionCount`. Reported campaign totals add these cumulative counters to the aggregation over retained attributed Leads.
+
+**Target reached and notification flow:** When the selected metric count is greater than or equal to `targetValue`, atomically update Campaign using filter `{ _id, targetReachedAt: { $exists: false } }` and set `targetReachedAt` to the current timestamp. Send the campaign-target notification only if exactly one document matched and was updated. A non-match means another process already claimed the notification; do not send again. Route that single notification to the campaign creator and Marketing Managers, as specified in the requirements.
 
 **Indexes and supported queries**
 
@@ -247,6 +250,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Status + dates | `{ status: 1, startAt: 1, endAt: 1 }` | Active campaign lookup and date eligibility checks |
 | Creator + status | `{ createdBy: 1, status: 1 }` | Campaign creator’s campaigns and target notifications |
 | Target monitoring | `{ status: 1, targetMetric: 1 }` | Find active campaigns whose configured target should be evaluated |
+| Target notification claim | `{ targetReachedAt: 1 }` | Find campaigns whose target notification has already been claimed |
 | _id | Built-in unique | Campaign lookup and references |
 
 ### 2.7 CampaignAccounts
@@ -288,7 +292,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `title` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — task description |
 | `description` | String | No | null | — | — | Proposed max 2000 chars | **Recommendation** — task detail |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Must reference company; company archive hides task; purge deletes it | **Verified** — company lifecycle governs task visibility/deletion |
-| `leadId` | ObjectId | No | null | — | Leads._id | If present, lead.companyId must equal task.companyId; purge deletes tasks with company | **Assumption** — optional link to follow-up lead; validate same-company |
+| `leadId` | ObjectId | No | null | — | Leads._id | If present, lead.companyId must equal task.companyId; purge deletes tasks with company | **Recommendation** — optional Task.leadId link is a design choice; enforce same-company integrity |
 | `assignedTo` | ObjectId | Yes | — | — | Users._id | Must reference Active user; user deletion requires reassignment | **Verified** — assigned task user and user reassignment rule |
 | `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Server-set | **Recommendation** — task audit |
 | `status` | String | Yes | `Pending` | `Pending`, `In Progress`, `Completed` | — | Do not store Overdue; Completed stops reminders immediately | **Verified** — lifecycle; Overdue is derived |
@@ -353,17 +357,17 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Relationship | Cardinality | Enforcement / behaviour | Classification |
 |---|---|---|---|
-| User → Companies via ownerId | One User to zero or many Companies | Optional owner must be an Active Sales Representative or Sales Manager; ownerless company is allowed | **Recommendation (user-approved design decision)** |
-| Sales Manager → Users via managerId | One Manager to many Sales Representatives | Each Sales Rep has exactly one manager; manager powers team dashboards and relevant-manager notifications | **Recommendation (user-approved design decision)** |
+| User → Companies via ownerId | One User to zero or many Companies | Optional owner must be an Active Sales Representative or Sales Manager; ownerless company is allowed | **Approved** |
+| Sales Manager → Users via managerId | One Manager to many Sales Representatives | Each Sales Rep has exactly one manager; manager powers team dashboards and relevant-manager notifications | **Approved** |
 | Company → Contacts | One Company to many Contacts | Contacts hidden on archive; deleted on company purge | **Verified** |
 | Company → Leads | One Company to many Leads | Lead companyId required; leads hidden on archive and deleted on purge | **Verified** |
 | Contact → Leads | One Contact to many Leads; Lead.contactId optional | Block contact deletion until all referencing leads are reassigned to another contact of same company | **Verified** |
-| Company → Activities | One Company to many Activities; Activities may also be anonymous | Back-fill companyId on identification; hide associated Activities while company is archived; delete them on purge | **Recommendation (user-approved design decision)** for archive visibility; anonymous event handling is **Recommendation** |
+| Company → Activities | One Company to many Activities; Activities may also be anonymous | Back-fill companyId on identification; hide associated Activities while company is archived; delete them on purge | **Approved** for archive visibility; anonymous event handling is **Recommendation** |
 | Company → CampaignAccounts | One Company to many membership periods | Set leftAt on archive; retain membership row/name snapshot on purge | **Verified** |
 | Campaign → CampaignAccounts | One Campaign to many membership periods | Dynamic audience history; at most one active row per campaign/company | **Verified** history; unique active-row index is **Recommendation** |
 | Campaign → Leads | One Campaign to many attributed Leads | Lead.campaignId is permanent once attributed | **Verified** |
 | Company → Tasks | One Company to many Tasks | Hide on archive, show on restore, delete on purge | **Verified** |
-| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required | **Recommendation (user-approved design decision)** |
+| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required | **Approved** |
 | User → Tasks via assignedTo | One User to many Tasks | User deletion requires reassignment before deletion | **Verified** |
 | User → Notifications | One User to many Notifications | Recipient sees own notifications; durable/no TTL | **Verified** persistence; recipient reference is **Recommendation** |
 | Contact ↔ Activities | Contact may be associated with many Activities | Optional contactId; visitorId remains event context | **Recommendation** |
@@ -386,7 +390,7 @@ The collection-specific index tables above are the proposed index plan. This con
 | Collection | Integrity/query index | Purpose | Classification |
 |---|---|---|---|
 | Users | Unique email | Prevent duplicate login identity | **Recommendation** |
-| Users | managerId + status | Resolve active Sales Rep team under manager | **Recommendation (user-approved design decision)** for relationship; index is **Recommendation** |
+| Users | managerId + status | Resolve active Sales Rep team under manager | **Approved** for relationship; index is **Recommendation** |
 | Companies | archivedAt + purgeEligibleAt | 30-day purge candidate scan | **Recommendation** |
 | Companies | industry/location/companySize/accountStatus with archivedAt:null | Filter active companies by firmographic/account fields | **Recommendation** |
 | Companies | intentScore + archivedAt:null | Sort active companies by intent score | **Recommendation** |
@@ -413,41 +417,19 @@ The collection-specific index tables above are the proposed index plan. This con
 
 ### Assumptions (not yet confirmed)
 
-1. **Campaign dates:** `Campaign.startAt` and `Campaign.endAt` are proposed to determine date-based campaign attribution; reconcile their names and date boundaries with the approved API contract.
-2. **Annual revenue currency:** `annualRevenue` is Decimal128, but the currency/unit convention is not decided.
-3. **Visitor/session matching:** Identify uses `visitorId` and/or `sessionId` to find anonymous Activities; confirm whether session IDs can be shared across visitors.
-4. **Company size mapping:** `companySize` is independently set; no employee-count thresholds for Small/Medium/Large are defined.
-5. **Activity contact association:** `Activities.contactId` is optional and is populated when visitor identification resolves a Contact.
+1. **Campaign date representation:** `Campaign.startAt` and `Campaign.endAt` are the approved schema fields; the API contract must define accepted input representation and timezone handling.
+2. **Activity contact association:** `Activities.contactId` is optional and is populated when visitor identification resolves a Contact.
 
-### Unknowns requiring approval or later planning
+### Remaining unknowns
 
-1. **Industry enum:** The fixed list in Companies.industry is a proposal awaiting your approval.
-2. **U-05:** Contacts, Leads and Activities field lists/validation remain proposed, not an approved schema contract.
-3. **U-06:** Campaign target calculation, attribution and duplicate-enquiry treatment remain unresolved.
-4. **U-08/U-09:** Reminder scheduling edge case and deployment timezone mechanism remain unresolved.
-5. **U-10:** Marketing Manager dashboard scope beyond campaign analytics remains unresolved.
-6. **U-11:** First-release AI feature, if any, remains unresolved.
+- **U-08:** Whether the 09:00 reminder run sends when the due date has already passed by that time.
+- **U-09:** Exact deployment timezone configuration mechanism.
+- **U-10:** Marketing Manager dashboard scope beyond campaign analytics.
+- **U-11:** Which AI feature, if any, is included in the first release.
 
-### Unknowns that remain open (do not resolve in this schema)
+## 6. Approved U-05 field lists
 
-| ID | Unknown | Decide during | Schema impact |
-|---|---|---|---|
-| U-05 | Exact fields and validation rules for Leads, Contacts and Activity metadata | Schema and API | The proposed field lists in sections 2.3–2.5 require approval; no proposed field is final solely by appearing here |
-| U-06 | Campaign target calculation, attribution and duplicate-enquiry treatment | Schema and API | Target metric/count fields are proposed, but counting rules and snapshot semantics remain open |
-| U-08 | Whether the 09:00 reminder run sends when the due date has already passed by that time | Implementation | Does not require a new collection; affects scheduler selection logic |
-| U-09 | Exact deployment timezone configuration mechanism | Implementation | Does not require a new collection; affects date calculation and dedupe date |
-| U-10 | Marketing Manager dashboard scope beyond campaign analytics | API and implementation | May affect indexes/aggregation pipelines; do not add fields solely for unconfirmed metrics |
-| U-11 | Which AI feature, if any, is in first release | Implementation | No AI-specific collection is justified now |
-
-## 6. U-05 proposed field lists — approval required
-
-These lists are proposals only. Please approve, reject or amend before treating them as the schema contract.
-
-- **Contacts (proposed):** companyId, firstName, lastName, email, phone, jobTitle, visitorId, createdAt, updatedAt.
-- **Leads (proposed):** title, companyId, optional contactId, assignedTo, status, estimatedValue, currency, expectedCloseDate, source, optional campaignId, createdBy, embedded notes/follow-ups, convertedAt, createdAt, updatedAt.
-- **Activities (proposed):** optional companyId (null for anonymous events), optional contactId, visitorId, eventType, page, sessionId, occurredAt, allowlisted metadata, idempotencyKey, scorePoints, optional scoreApplied, createdAt, updatedAt.
-
-**Approval boundary:** The exact field set, requiredness, enums, limits, and event metadata allowlist for these three collections are not frozen. This document makes a concrete proposal so it can be reviewed; it does not close U-05.
+The Contacts, Leads and Activities field lists and field-level schema decisions above are approved. The activity metadata key allowlist will be specified at the API contract stage.
 
 ## 7. Mermaid ER diagram
 
@@ -546,6 +528,7 @@ erDiagram
         date endAt
         string targetMetric
         int targetValue
+        date targetReachedAt
         object audienceCriteria
         int purgedEnquiryCount
         int purgedConversionCount
@@ -586,12 +569,4 @@ erDiagram
 
 ## 8. Review gate before implementation
 
-Do not create Mongoose models directly from this proposal yet. First obtain approval for:
-
-1. U-05 proposed Contacts, Leads and Activities field/validation details remain proposals for approval.
-2. Approve or amend the proposed fixed industry list.
-3. Confirm annualRevenue currency/unit and companySize derivation policy.
-4. Resolve U-06 campaign metric calculations before implementing purge accounting.
-5. Reconcile Campaign.startAt/endAt names and boundaries with the approved API contract.
-
-After those decisions, reconcile this proposal against the approved ER diagram, architecture document and API contract before implementation.
+No schema approvals are pending. Before implementation, reconcile this approved schema with the approved ER diagram, architecture document and API contract. Define the Activity metadata key allowlist in the API contract and settle U-08/U-09 scheduling details before implementing reminder scheduling.

@@ -1,7 +1,7 @@
 # MarketPulse — Requirements Freeze v1.0
 
 **Version:** 1.0 · 7 December 2026  
-**Status:** Frozen v1.0, 7 December 2026
+**Status:** Approved v1.0, 7 December 2026
 
 Requirements are frozen based on the decisions confirmed in this conversation. This document records the binding requirements for implementation planning. No implementation code is authorized by this documentation task.
 
@@ -102,7 +102,11 @@ The following decisions are binding for implementation planning. Earlier recomme
 - When a company is permanently purged, its campaign membership row is retained with a company-name snapshot.
 - Campaign enquiry and conversion totals must not decrease or silently change because of a company purge. A campaign totals snapshot is stored at company purge time to preserve historical totals.
 - Lead attribution through `campaignId` is permanent.
-- Campaign targets support a configurable metric and count, such as enquiries or conversions.
+- Campaign targets support a configurable metric and count: enquiries or conversions.
+- An enquiry is a Lead attributed to the campaign that originated from a website contact-form submission within the campaign dates, with both start and end inclusive.
+- A conversion is an attributed Lead whose status is `Converted`.
+- If an open Lead already exists for the same company and campaign, a new website contact-form submission creates an Activity but no new Lead.
+- A campaign target is reached when the selected metric count is greater than or equal to `targetValue`; send the target notification once only.
 - Campaign reporting must remain readable even if a company later leaves the audience or is purged. The company-name snapshot is retained for this purpose.
 
 ### 1.8 Tasks and reminders
@@ -184,7 +188,7 @@ These rules must be carried into `AGENTS.md` and the implementation task prompts
 
 **Requirements changes:** Any new or changed requirement after this point must be recorded as a versioned change, not silently introduced during implementation.
 
-**Open items:** U-05, U-06, U-08, U-09, U-10, and U-11 remain tracked as design and implementation details. U-01 through U-04 are resolved by the addendum below. U-07 is clarified below.
+**Open items:** U-08, U-09, U-10, and U-11 remain tracked as design and implementation details. U-05 and U-06 are approved/closed. U-01 through U-04 are resolved by the addendum below. U-07 is clarified below.
 
 ## 4. Requirements v1.0 Addendum
 
