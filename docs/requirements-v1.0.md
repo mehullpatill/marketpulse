@@ -1,11 +1,11 @@
 # MarketPulse — Requirements Freeze v1.0
 
 **Version:** 1.0 · 7 December 2026  
-**Status:** Approved v1.0, 7 December 2026
+**Status:** Approved v1.0 with Addendum 2, 7 December 2026
 
 Requirements are frozen based on the decisions confirmed in this conversation. This document records the binding requirements for implementation planning. No implementation code is authorized by this documentation task.
 
-The following decisions are binding for implementation planning. Earlier recommendations that conflict with these decisions are superseded. The addendum at the end resolves U-01 through U-04 and clarifies U-07.
+The following decisions are binding for implementation planning. Earlier recommendations that conflict with these decisions are superseded. The first addendum resolves U-01 through U-04 and clarifies U-07. Requirements v1.0 Addendum 2 closes U-08 through U-13.
 
 ## 1. Final confirmed requirements
 
@@ -188,7 +188,7 @@ These rules must be carried into `AGENTS.md` and the implementation task prompts
 
 **Requirements changes:** Any new or changed requirement after this point must be recorded as a versioned change, not silently introduced during implementation.
 
-**Open items:** U-08, U-09, U-10, and U-11 remain tracked as design and implementation details. U-05 and U-06 are approved/closed. U-01 through U-04 are resolved by the addendum below. U-07 is clarified below.
+**Open items:** No open requirements or architecture unknowns remain. U-01 through U-07 are resolved by the first addendum and prior approvals; U-08 through U-13 are closed by Requirements v1.0 Addendum 2 below.
 
 ## 4. Requirements v1.0 Addendum
 
@@ -266,3 +266,57 @@ The existing company lifecycle rules already define task behaviour:
 - When the company is permanently purged, its associated tasks are deleted.
 
 No additional lifecycle rule is required.
+
+
+## 5. Requirements v1.0 Addendum 2
+
+**Addendum status:** Approved · 7 December 2026  
+**Purpose:** Close U-08 through U-13 and approve the architecture recommendations, dependency choices, dashboard scope, visitor association policy, and deployment topology recorded in `docs/architecture.md`. These decisions supplement the frozen v1.0 requirements.
+
+### Architecture and dependency approvals
+
+- All recommendations in `docs/architecture.md` are approved except where Addendum 2 specifies a different decision or deferral.
+- The dependency table in `docs/architecture.md` is the approved package list. `@google/genai` is deferred until the AI milestone; it must not be installed before then.
+
+### U-08 and U-09 — Reminder dates and application timezone
+
+- Reminder eligibility compares calendar dates in the application timezone, not due-time instants.
+- A task due today receives its 09:00 reminder even if its due time has already passed.
+- The application reads one `APP_TIMEZONE` environment variable, defaulting to `Asia/Kolkata`.
+- The same timezone is used by the scheduler and every application date calculation.
+
+### U-10 — Marketing Manager dashboard
+
+The Marketing Manager dashboard shows:
+- Campaign totals.
+- Active campaigns.
+- Enquiries and conversion rate per campaign.
+- Attributed leads by status.
+- High-intent company count.
+
+It does not show per-Sales-Representative sales performance.
+
+### U-11 — First AI feature and implementation gate
+
+- The first AI feature is an account summary.
+- Build it only after all core milestones have passed testing.
+- Do not install an AI package or write AI-related code before the AI milestone explicitly begins.
+- The feature remains read-only and permission-scoped to the requesting user.
+
+### U-12 — Demo form company association
+
+- Normalize the submitted email domain and match it against active `Company.domain` values.
+- If one active company matches, associate the Contact and website-form Lead with it.
+- If multiple active companies match, choose the oldest active company.
+- Archived companies are excluded from matching.
+- If no active company matches, create a new unowned Prospect company, a Contact from the form, and an unassigned `website_form` Lead. Notify Sales Managers and Admins through the existing ownerless-lead notification rule.
+- For a new Prospect, leave optional industry, employeeCount and derived companySize unset and use the schema's Prospect accountStatus default.
+- The company-domain matching rule does not define email-based Contact deduplication; visitor identity continues to use the established visitorId flow.
+
+### U-13 — Production hosting and origin layout
+
+- Production serves the built React application and API from one origin through Express. Authentication cookies and Socket.IO are first-party and same-origin.
+- The demo website may be served from a separate origin. It calls only the public tracking endpoint, which uses an exact-origin CORS allowlist and does not use authentication cookies.
+- Any hosting provider capable of running a long-lived Node.js process is acceptable; the provider will be selected later.
+- Do not rely on a sleeping free tier to run the daily 09:00 job.
+- Keep the API-startup catch-up scan so eligible reminder work can be recovered after downtime or restart.

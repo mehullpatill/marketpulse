@@ -4,7 +4,7 @@
 **Source of truth:** `docs/requirements-v1.0.md` and `docs/open-unknowns.md`.  
 **Classification key:** **Verified** = explicitly stated in `docs/requirements-v1.0.md`; **Approved** = a schema/design choice explicitly confirmed in this conversation; **Assumption** = necessary interpretation not explicitly settled; **Recommendation** = proposed design choice, not a requirement; **Unknown** = must remain undecided pending the listed planning phase.
 
- > **Important:** This is the approved database schema baseline for v1.0. The U-05 field lists are approved; the activity metadata key allowlist is deferred to the API contract. U-06 is closed. U-08/U-09 reminder scheduling details remain open. No implementation code is authorized.
+ > **Important:** This is the approved database schema baseline for v1.0. The U-05 field lists are approved; the activity metadata key allowlist is deferred to the API contract. U-06 is closed. U-08 to U-13 are closed by Requirements v1.0 Addendum 2. No implementation code is authorized.
 
 ## 1. Design overview and decisions
 
@@ -33,7 +33,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — user identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 120 chars | **Recommendation** — user profile |
 | `email` | String | Yes | — | — | — | Trim, lowercase, valid email; unique index | **Recommendation** — email is the proposed login identifier; the frozen requirements do not specify the login identifier |
 | `passwordHash` | String | Yes | — | — | — | Store secure password hash only; never plaintext | **Verified** — passwords securely hashed |
@@ -66,7 +66,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — company identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — company profile |
 | `domain` | String | No | absent | — | — | Normalize lowercase/hostname; optional and non-unique unless a later requirement changes this | **Approved** — domain is optional |
 | `industry` | String | No | null | `Technology`, `Financial Services`, `Healthcare`, `Manufacturing`, `Retail`, `Education`, `Telecommunications`, `Media & Entertainment`, `Professional Services`, `Construction & Real Estate`, `Transportation & Logistics`, `Energy & Utilities`, `Hospitality & Travel`, `Government & Public Sector`, `Nonprofit`, `Jewellery`, `Wholesale & Distribution`, `Other` | — | Must be one of the approved fixed-list values | **Approved** — fixed industry list confirmed |
@@ -108,7 +108,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — contact identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Must reference an existing, non-purged company; reject create/update against archived company | **Verified** — contacts belong to company; archive/purge lifecycle |
 | `firstName` | String | Yes | — | — | — | Trim; non-empty; max 100 chars | **Approved** — U-05 field |
 | `lastName` | String | No | null | — | — | Trim; max 100 chars | **Approved** — U-05 field |
@@ -140,7 +140,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — lead identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `title` | String | Yes | — | — | — | Trim; non-empty; max 200 chars | **Approved** — required U-05 field |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Required; must reference existing non-purged company; company must be active for new lead creation | **Verified** — company association required |
 | `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact.companyId must equal lead.companyId | **Verified** — contact optional; same-company integrity is **Recommendation** |
@@ -152,7 +152,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `source` | String | No | null | `website_form`, `campaign`, `referral`, `manual`, `other` | — | Must be one of the listed values when present | **Approved** — U-05 field and source enum |
 | `campaignId` | ObjectId | No | null | — | Campaigns._id | Set when a qualifying website form submission originates within the inclusive campaign date window; immutable after attribution | **Approved** — permanent campaign attribution and U-06 eligibility |
 | `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Set server-side; never trust caller-supplied creator | **Approved** — required U-05 field |
-| `notes` | Array of embedded objects | No | [] | — | Each item.authorId → Users._id | Proposed shape: `{ body, authorId, createdAt }`; body non-empty; no credentials/sensitive data | **Verified** — notes/follow-ups supported; embedded representation is **Recommendation** |
+| `notes` | Array of embedded objects | No | [] | — | Each item.authorId → Users._id | Recommendation shape: `{ body, authorId, createdAt }`; body non-empty; no credentials/sensitive data | **Verified** — notes/follow-ups supported; embedded representation is **Recommendation** |
 | `convertedAt` | Date | No | null | — | — | Set when status becomes Converted; clear when an authorized user reopens the lead | **Approved** — U-05 field |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
@@ -180,7 +180,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Recommendation** — event identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `companyId` | ObjectId | No | absent | — | Companies._id | Absent for anonymous events; when identified, reference a non-purged active company. Back-fill matching anonymous events before scoring | **Recommendation** — anonymous activity capture and identification workflow |
 | `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact must belong to companyId | **Approved** — U-05 field |
 | `visitorId` | String | Conditional | null | — | Contacts.visitorId (logical match) | Required for visitor-tracked web events; opaque identifier; no sensitive data | **Verified** for visitor identification; field choice is **Recommendation** |
@@ -221,7 +221,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Verified** — campaign identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `name` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — campaign profile |
 | `description` | String | No | null | — | — | Proposed max 2000 chars | **Recommendation** — campaign profile |
 | `status` | String | Yes | `Draft` | `Draft`, `Active`, `Completed` | — | Only listed values; transition policy beyond statuses is not specified | **Verified** — campaign statuses |
@@ -259,7 +259,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Recommendation** — membership row identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `campaignId` | ObjectId | Yes | — | — | Campaigns._id | Must reference an existing campaign | **Verified** — campaign membership |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Reference may point to purged company only as historical identifier; do not cascade-delete membership row | **Verified** — history retained after purge |
 | `companyNameSnapshot` | String | Yes | Company name at join | — | — | Store readable name; preserve after company purge; refresh policy while active needs approval | **Verified** — company-name snapshot retained for reporting |
@@ -288,7 +288,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Recommendation** — task identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `title` | String | Yes | — | — | — | Trim; non-empty; proposed max 200 chars | **Recommendation** — task description |
 | `description` | String | No | null | — | — | Proposed max 2000 chars | **Recommendation** — task detail |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Must reference company; company archive hides task; purge deletes it | **Verified** — company lifecycle governs task visibility/deletion |
@@ -301,9 +301,9 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
 
-**Derived Overdue rule:** **Verified** — at query/service time, if status is Pending or In Progress and dueAt has passed, present status as Overdue; if Completed, present Completed. Do not persist Overdue as a status enum value. “Passed” timezone/date boundary semantics require U-08/U-09 decisions.
+**Derived Overdue rule:** **Verified** — at query/service time, if status is Pending or In Progress and the due date has passed in the application timezone (`APP_TIMEZONE`, default `Asia/Kolkata`), present status as Overdue; if Completed, present Completed. Do not persist Overdue as a status enum value.
 
-**Reminder window:** **Verified** — daily from three days before due date through due date inclusive, at 09:00 in one configured application timezone. **Unknown:** U-08 asks whether the 09:00 run should still send on the due date if the due date has already passed at that time. U-09 asks how deployment configures the timezone.
+**Reminder window:** **Verified** — daily from three days before due date through due date inclusive, at 09:00 in the application timezone (`APP_TIMEZONE`, default `Asia/Kolkata`). Reminder eligibility compares calendar dates in that timezone, so a task due today still receives its 09:00 reminder even if its due time has already passed.
 
 **Indexes and supported queries**
 
@@ -323,9 +323,9 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
-| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key | **Recommendation** — notification identity |
+| `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `recipientId` | ObjectId | Yes | — | — | Users._id | Must reference recipient user; recipient authorization enforced on reads | **Verified** — event-specific recipients; storage field is **Recommendation** |
-| `type` | String | Yes | — | Proposed: `high_intent`, `lead_assigned`, `task_reminder`, `lead_status_changed`, `campaign_target_reached`, `ownerless_website_lead` | — | Allowlisted notification types | **Verified** for listed event/recipient categories; enum representation is **Recommendation** |
+| `type` | String | Yes | — | Recommendation: `high_intent`, `lead_assigned`, `task_reminder`, `lead_status_changed`, `campaign_target_reached`, `ownerless_website_lead` | — | Allowlisted notification types | **Verified** for listed event/recipient categories; enum representation is **Recommendation** |
 | `title` | String | Yes | — | — | — | Non-empty; proposed max 160 chars | **Recommendation** — display content |
 | `message` | String | Yes | — | — | — | Non-empty; proposed max 1000 chars; avoid sensitive data | **Recommendation** — display content |
 | `entityType` | String | No | null | `Company`, `Lead`, `Task`, `Campaign` | — | Must be allowlisted | **Recommendation** — navigation context |
@@ -413,19 +413,14 @@ The collection-specific index tables above are the proposed index plan. This con
 
 **Index implementation note:** For optional unique string keys, omit the field when unused and use a partial unique index with `{ field: { $type: "string" } }`. Do not store null. `Companies.domain` and `Contacts.email` are non-unique.
 
-## 5. Assumptions and unresolved items
+## 5. Assumptions and resolved decisions
 
-### Assumptions (not yet confirmed)
+U-08 to U-13 are closed by Requirements v1.0 Addendum 2; there are no remaining tracked unknowns in this section.
 
-1. **Campaign date representation:** `Campaign.startAt` and `Campaign.endAt` are the approved schema fields; the API contract must define accepted input representation and timezone handling.
-2. **Activity contact association:** `Activities.contactId` is optional and is populated when visitor identification resolves a Contact.
+### Approved schema decisions
 
-### Remaining unknowns
-
-- **U-08:** Whether the 09:00 reminder run sends when the due date has already passed by that time.
-- **U-09:** Exact deployment timezone configuration mechanism.
-- **U-10:** Marketing Manager dashboard scope beyond campaign analytics.
-- **U-11:** Which AI feature, if any, is included in the first release.
+1. **Campaign date representation:** `Campaign.startAt` and `Campaign.endAt` represent calendar dates evaluated in the single application timezone, with the campaign date range inclusive. **Approved** — `requirements-v1.0.md` Addendum 2, U-09.
+2. **Activity contact association:** `Activities.contactId` is optional and is populated when visitor identification resolves a Contact. **Approved** — `database-schema.md` §2.5 visitor-identification flow and the approved U-05 Activity field list (`requirements-v1.0.md`, U-05).
 
 ## 6. Approved U-05 field lists
 
@@ -569,4 +564,4 @@ erDiagram
 
 ## 8. Review gate before implementation
 
-No schema approvals are pending. Before implementation, reconcile this approved schema with the approved ER diagram, architecture document and API contract. Define the Activity metadata key allowlist in the API contract and settle U-08/U-09 scheduling details before implementing reminder scheduling.
+No schema approvals are pending. Before implementation, reconcile this approved schema with the approved ER diagram, architecture document and API contract. Define the Activity metadata key allowlist in the API contract. Reminder scheduling follows the closed U-08/U-09 decisions in Requirements v1.0 Addendum 2.
