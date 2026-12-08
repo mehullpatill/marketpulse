@@ -1,10 +1,10 @@
 # MarketPulse — API Contract (Parts A & B)
 
-**Status:** Approved v1.4 · Parts A & B · 8 December 2026
+**Status:** Approved v1.7 · Parts A & B · 9 December 2026
 **Scope:** Approved API contract for Part A and Part B resource endpoints, public demo tracking, analytics, and Socket.IO.
-**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.3, and supervisor-approved decisions A1–A4, B1–B7, and the notification actor-suppression decision dated 8 December 2026.
+**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.4, and supervisor-approved decisions A1–A4, B1–B7, notification actor suppression, the task-assignee eligibility clarification, TASK-014 analytics rules, and the TASK-006 role-change `managerId` clarification dated 9 December 2026.
 
-Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.4 incorporates A1–A4, B1–B7, and the notification actor-suppression decision; removes Lead deletion and retains Contact deletion as a later endpoint.
+Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.7 incorporates A1–A4, B1–B7, notification actor suppression, the task-assignee eligibility clarification, TASK-014 analytics rules, and the TASK-006 role-change `managerId` clarification; removes Lead deletion and retains Contact deletion as a later endpoint.
 
 ## A1. Endpoint path baseline
 
@@ -209,7 +209,7 @@ Persisted request fields come from Users schema. password, currentPassword, newP
 ### 10. Change role
 - **Recommendation path:** PATCH /api/users/:id/role.
 - **Allowed:** Admin only.
-- **Request:** role (Users.role enum); replacementUserId required when target has dependent records or direct reports. replacementUserId is a transport-only command input.
+- **Request:** `role` (Users.role enum); `managerId` (required Active Sales Manager ObjectId when `role === 'Sales Representative'`, must be omitted for all other roles — assigns the target user's own manager); `replacementUserId` (required when target has dependent records or direct reports — receives dependent records and/or direct reports). Both `managerId` and `replacementUserId` are transport-only command inputs.
 - **Query:** None.
 - **Success:** 200; data.user with updated role and reassignment counts.
 - **Errors:** 401; 403; 403 CSRF_ORIGIN_REJECTED; 404; 409 REPLACEMENT_REQUIRED if dependent records/direct reports exist and a compatible Active replacement is missing; 409 LAST_ADMIN if this would demote the last Active Admin; 409 CONFLICT for invalid reassignment/manager relationship; 422.
@@ -474,7 +474,7 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 - **HTTP method and route:** `POST /api/contacts` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and within caller's scope (`Admin`: G; `Sales Manager`: T+P; `Sales Representative`: owned company `company.ownerId = currentUser._id` ).
+- **Data scope and ownership rules:** Target companyId must be active (archivedAt: null) and within caller's scope (Admin: G; Sales Manager: T+P; Sales Representative: owned company company.ownerId = currentUser._id).
 - **Request parameters and body:**
   - Body: `companyId` (required ObjectId), `firstName` (required, trim, non-empty, max 100), `lastName` (optional, max 100), `email` (optional, valid email, trim/lowercase), `phone` (optional, normalized international format), `jobTitle` (optional, max 120).
 - **Validation rules:** Reject unknown keys and reject client-supplied `visitorId` on CRM create (`visitorId` is reserved for demo-website visitor identity flow; mark immutability as **Recommendation**). Validate email format and international phone format without assuming a single country code.
@@ -882,7 +882,7 @@ Schema reference: `database-schema.md` §2.8. Authorization reference: `auth-mat
 - **HTTP method and route:** `POST /api/tasks` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and accessible in caller scope (`Admin`: any active company, `assignedTo` any Active user; `Sales Manager`: `assignedTo` must be self or a direct-report Sales Rep and company in `T+P`; `Sales Representative`: `assignedTo` forced to `currentUser._id` and `company.ownerId = currentUser._id`).
+- **Data scope and ownership rules:** Target companyId must be active (archivedAt: null) and accessible in caller scope (Admin: any active company; assignedTo must be an Active Sales Representative, Sales Manager, or Admin. Marketing Manager is not eligible for task assignment. Sales Manager: assignedTo must be self or a direct-report Sales Representative and company in T+P; Sales Representative: assignedTo is forced to currentUser._id and company.ownerId must equal currentUser._id).
 - **Request parameters and body:**
   - Body: `title` (required, max 200), `description` (optional, max 2000), `companyId` (required ObjectId), `leadId` (optional ObjectId), `assignedTo` (required for Admin/Manager; ignored/forced to self for Sales Rep), `status` (optional `Pending`|`In Progress`, default `Pending`), `dueAt` (required ISO-8601 date/timestamp).
 - **Validation rules:** Reject `status: 'Overdue'` (`422`), `completedAt`, `createdBy`, and unknown keys. If `leadId` is present, verify `lead.companyId === task.companyId` (`database-schema.md` §2.8). Verify `assignedTo` is an Active user.
@@ -997,11 +997,16 @@ Requirements: `requirements-v1.0.md` §1.10, Addendum 2 U-10, U-11. Architecture
   - `Admin` (`G`): All active companies and their leads/tasks.
   - `Sales Manager` (`T`): Direct reports' (`Users.managerId = currentUser._id`) owned companies, assigned leads, and assigned tasks, plus the manager's own company/lead records and assigned tasks; pool applies only where `T+P` is specified. Exclude other managers' teams.
   - `Sales Representative` (`O`): Only companies owned by `currentUser._id` and leads/tasks assigned to `currentUser._id`.
-- **Request parameters and body:** Query: `from` (optional ISO calendar date in `APP_TIMEZONE`), `to` (optional ISO calendar date `>= from`).
-- **Validation rules:** Validate date range (`from <= to`).
-- **Success response:** `200`; `{ success: true, data: { scope, companySummary: { totalActive, intentTierCounts: { Low, Medium, High } }, leadSummary: { total, byStatus, totalEstimatedValue, convertedValue, winRate }, taskSummary: { pending, inProgress, completed, overdue }, repPerformance: [...] } }`. (`repPerformance` omitted or single-self entry for `Sales Representative`; direct reports only for `Sales Manager`; global reps for `Admin`).
+- **Request parameters and body:** Query: `from` (optional `YYYY-MM-DD` calendar date in `APP_TIMEZONE`), `to` (optional `YYYY-MM-DD` calendar date `>= from`).
+- **Validation rules:** Reject impossible calendar dates, `from > to`, and unknown query keys (`422`). Date filters apply inclusive `APP_TIMEZONE` calendar-day boundaries to `Leads.createdAt` and `Tasks.dueAt`; `companySummary` remains a current active snapshot.
+- **Success response:** `200`; `{ success: true, data: { scope, companySummary: { totalActive, intentTierCounts: { Low, Medium, High } }, leadSummary: { total, byStatus, totalEstimatedValue, totalEstimatedCurrency, totalEstimatedValueByCurrency, convertedValue, convertedCurrency, convertedValueByCurrency, winRate }, taskSummary: { pending, inProgress, completed, overdue }, repPerformance?: [{ userId, name, role, leadsTotal, convertedLeads, convertedValue, convertedCurrency, convertedValueByCurrency, winRate, tasksCompleted, tasksOverdue }] } }`.
+  - **`repPerformance` visibility:** Global `Sales Representative` users for `Admin`; direct-report `Sales Representative` users only for `Sales Manager` (manager's own Leads/Tasks count in team summaries but are excluded from `repPerformance`); omitted for `Sales Representative`.
 - **Error responses:** `401`; `403 FORBIDDEN`; `422`.
-- **Business rules:** Computed entirely by backend aggregation; excludes archived companies (`archivedAt: null`) and their leads/tasks; `Overdue` tasks derived in `APP_TIMEZONE`; intent tiers use raw `0–39 / 40–69 / 70–80` (max 80).
+- **Business rules:**
+  - Computed entirely by backend aggregation; excludes archived companies (`archivedAt: null`) and their leads/tasks; `Overdue` tasks derived in `APP_TIMEZONE` (`Pending`/`In Progress` past current calendar day; `Completed` never overdue); intent tiers use raw `0–39 / 40–69 / 70–80` (max 80).
+  - Lead scope is strictly `assignedTo` (`Admin` global, `Sales Manager` self + direct-report Sales Representatives, `Sales Representative` self; unassigned Leads are excluded from Sales Manager/Rep metrics).
+  - `totalEstimatedValue` sums `estimatedValue` across all in-scope Leads (`New`..`Lost`); `convertedValue` sums `estimatedValue` across `Converted` Leads only; `winRate = Converted / (Converted + Lost) * 100` rounded to 2 decimal places (`0` when `Converted + Lost === 0`).
+  - **Currency rules (no FX conversion):** Exact arbitrary-scale `Decimal128` arithmetic per currency bucket (`null` currency is its own bucket). When zero records exist, scalar amount is `'0.00'`, currency is `null`, and `*ByCurrency` is `[]`. When all included records share one currency, scalar amount holds the exact decimal string and `*Currency` holds that currency (`string | null`). When multiple currency buckets exist, scalar amount and `*Currency` are `null`, and `*ByCurrency` (`Array<{ currency: string | null, amount: string }>`) provides the exact per-currency breakdown. Applies identically to `leadSummary` and per-rep `repPerformance`.
 - **Database operations:** Read-only MongoDB aggregations across `Companies`, `Leads`, `Tasks`, and `Users` (respecting Atlas Free 50-stage pipeline limit and no `allowDiskUse`).
 - **Transactional:** No.
 - **Security & idempotency:** Idempotent read.
@@ -1011,8 +1016,8 @@ Requirements: `requirements-v1.0.md` §1.10, Addendum 2 U-10, U-11. Architecture
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`, `Marketing Manager`. (`Sales Representative`: `403 FORBIDDEN` per `auth-matrix.md` §2).
 - **Data scope and ownership rules:** Platform-wide active marketing metrics; **must never include per-Sales-Representative performance or Sales Rep names/breakdowns** (`requirements-v1.0.md` U-10, `auth-matrix.md` §2 line 42).
-- **Request parameters and body:** Query: `from`, `to` (optional calendar date filters in `APP_TIMEZONE`).
-- **Validation rules:** Validate `from <= to`.
+- **Request parameters and body:** Query: `from`, `to` (optional `YYYY-MM-DD` calendar date filters in `APP_TIMEZONE`).
+- **Validation rules:** Reject impossible calendar dates, `from > to`, and unknown query keys (`422`). When provided, `activeCampaigns` filters by schedule overlap (`startAt <= endOfCalendarDay(to)` and `endAt >= startOfCalendarDay(from)`), `attributedLeadsByStatus` filters by `Leads.createdAt` in `APP_TIMEZONE`, and `highIntentCompanyCount` remains a current active snapshot.
 - **Success response:** `200`; `{ success: true, data: { campaignTotals: { total, draft, active, completed }, activeCampaigns: [{ id, name, startAt, endAt, targetMetric, targetValue, enquiriesCount, conversionsCount, conversionRate, targetReached }], attributedLeadsByStatus: { New, Contacted, Qualified, Proposal, Negotiation, Converted, Lost }, highIntentCompanyCount } }`.
 - **Error responses:** `401`; `403 FORBIDDEN`; `422`.
 - **Business rules (`requirements-v1.0.md` U-10):**

@@ -43,8 +43,11 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `approvedBy` | ObjectId | No | null | — | Users._id | Set by approving Admin | **Recommendation** — approval audit |
 | `approvedAt` | Date | No | null | — | — | Required when status becomes Active | **Recommendation** — approval audit |
 | `lastLoginAt` | Date | No | null | — | — | Valid Date | **Recommendation** — operational audit |
+| `adminLockSeq` | Number | No | 0 | — | — | Internal implementation metadata; not a business field; excluded from normal queries by `select: false` and never included in public user DTOs | **Recommendation** — internal monotonic counter used to serialize concurrent Admin demotion, disablement, and deletion transactions |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
+
+**Internal Admin lock counter:** `adminLockSeq` is internal implementation metadata incremented inside transactions (with `timestamps: false`) during last-Active-Admin checks to serialize concurrent Admin demotion, disablement, and deletion without modifying `updatedAt` or business fields on unrelated Admin accounts. It is excluded from normal queries by `select: false` and never included in public user DTOs.
 
 **Seed Admin:** **Verified** — create the initial Admin using a seed script with credentials supplied by environment variables. The seed must create an Active user with role Admin; never hard-code credentials in the repository. The seed script is not a separate collection.
 

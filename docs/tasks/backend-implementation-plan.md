@@ -24,7 +24,7 @@ TASK-001 (Setup & .gitignore)
               └─▶ TASK-004 (User Model, Auth Endpoints, Seed Admin)
                     ├─▶ TASK-015 (Socket.IO Handshake & Room Isolation)  [Early Gate]
                     ├─▶ TASK-005 (User Admin List/Approve/Reject/Manager)
-                    │     └─▶ TASK-006 (User Role Change/Disable/Delete) [BLOCKED]
+                    │     └─▶ TASK-006 (User Role Change/Disable/Delete)
                     └─▶ TASK-013 (Notifications Persistence & API)
                           └─▶ TASK-007 (Company Lifecycle) & TASK-008 (Contacts — four CRUD endpoints)
                                 ├─▶ TASK-009 (Leads & Notes)             [Uses TASK-013, TASK-015; TASK-011 attribution deferred]
@@ -46,7 +46,7 @@ Do **not** implement blocked behavior using silent assumptions. Resolve the cite
 
 | Task ID | Blocked / Partially Blocked Scope | Unresolved Decisions Required to Unblock |
 |---|---|---|
-| **TASK-006** (`Stage 5`: Role Change / Disable / User Delete) | **Fully blocked** for user deletion, role change, and disablement with dependents | 1. Separate `Sales Manager` replacement input design (`api-contract.md` §A3.13; affects §§A3.10, A3.12).<br>2. Reassignment field list (`Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, `Users.managerId`) + `Notifications` inbox deletion (`api-contract.md` §A7 #2).<br>3. Treatment of `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId` (`api-contract.md` §A7 #3). |
+| **TASK-006** (`Stage 5`: Role Change / Disable / User Delete) | Unblocked by approved decisions A1–A3 and TASK-006 `managerId` clarification | Single `replacementUserId` (Active Sales Manager when target has direct reports), exact reassignment fields (`Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, `Users.managerId`), `Notifications` deletion, historical actor preservation, and `managerId` on role change to `Sales Representative`. |
 | **TASK-008** (`Stage 6`: Contacts CRUD) | **Unblocked and implemented** — four endpoints; Contact deletion moved to TASK-019 after Leads and Activities exist. | Approved A4 Contact permissions and B5 Activity-reference cleanup are recorded in `auth-matrix.md` and `api-contract.md`. |
 | **TASK-010** (`Stage 8`: Public Tracking Identify) | Unblocked by approved decisions B1 and B3; implemented | Website-form `Leads.createdBy` is null; archived-company returning visitors are stored unlinked and unscored. Campaign tie-break B4 is applied in TASK-011 with campaign attribution. |
 | **TASK-007, TASK-009, TASK-012, TASK-014** (`Stages 6, 7, 10, 11`) | Unblocked by approved decision B2 | Sales Manager self-owned Companies/Leads are included in Team scope; Activities follow company visibility; Tasks include the manager and direct reports. |
@@ -193,19 +193,19 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 - **Testing requirements:** Supertest tests verifying non-Admin `403 FORBIDDEN`, approval invariants, manager validation, and `passwordHash` omission.
 - **Security considerations:** Strict Admin-only RBAC; validate every ObjectId.
 
-#### `TASK-006` [BLOCKED]: Role change, disable user, and delete user with replacement (`A3 #10, #12, #13`)
+#### `TASK-006`: Role change, disable user, and delete user with replacement (`A3 #10, #12, #13`)
 - **Objective:** Implement transactional user role change, account disablement (with socket disconnect), and user deletion with replacement reassignment.
-- **Dependencies:** `TASK-005`, `TASK-007` (`Company`), `TASK-009` (`Lead`), `TASK-012` (`Task`), `TASK-013` (`Notification`), `TASK-015` (Socket disconnect hook), **AND supervisor approval of §A7 open items #1–3**.
-- **Relevant documents:** `docs/requirements-v1.0.md` §1.1, U-02; `docs/database-schema.md` §§2.1, 3.1; `docs/auth-matrix.md` §4; `docs/api-contract.md` §A3 #10, #12, #13, §A7.
+- **Dependencies:** `TASK-005`, `TASK-007` (`Company`), `TASK-009` (`Lead`), `TASK-012` (`Task`), `TASK-013` (`Notification`), `TASK-015` (Socket disconnect hook).
+- **Relevant documents:** `docs/requirements-v1.0.md` §1.1, U-02; `docs/database-schema.md` §§2.1, 3.1; `docs/auth-matrix.md` §4; `docs/api-contract.md` §A3 #10, #12, #13.
 - **Expected files/modules:**
   - Additions to `backend/src/validators/userValidators.js`, `backend/src/services/userAdminService.js`, `backend/src/controllers/userController.js`, `backend/src/routes/userRoutes.js`
 - **Acceptance criteria:**
   - Blocks self-delete (`409 SELF_DELETE_FORBIDDEN`) and demoting/disabling/deleting the last Active Admin (`409 LAST_ADMIN`).
   - Enforces U-02 replacement compatibility matrix transactionally before user deletion/role-change/disablement.
-  - Implements **supervisor-approved** separate `Sales Manager` replacement input behavior, exact reassignment field list, historical actor/reference handling (`Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId`), and `Notifications` deletion rule.
-  - Immediately disconnects active sockets for disabled/deleted/role-changed users.
-- **Testing requirements:** Replica-set transaction rollback tests (reassignment failure aborts deletion), compatibility matrix unit tests, last-Admin race condition tests, self-delete guard tests.
-- **Security considerations:** **BLOCKED pending supervisor approval** — do not invent secondary replacement fields, notification cleanup, or historical-reference behavior.
+  - Implements single `replacementUserId` (Active Sales Manager when direct reports exist), `managerId` for new `Sales Representative` role, exact reassignment field list, historical actor/reference preservation, and `Notifications` deletion rule.
+  - Immediately disconnects active sockets for disabled/deleted/role-changed users after commit.
+- **Testing requirements:** Replica-set transaction rollback tests (reassignment/notification failure aborts mutation), compatibility matrix tests, last-Admin race condition tests, self-delete guard tests.
+- **Security considerations:** Strict Admin-only RBAC; never expose `passwordHash` or disconnect sockets before commit.
 
 ---
 
@@ -388,7 +388,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 ### Stage 13 — Scheduled jobs
 
 #### `TASK-016`: Daily 09:00 `APP_TIMEZONE` task reminder scheduler, startup catch-up, and reconciliation job
-- **Objective:** Implement `node-cron` daily 09:00 job in `APP_TIMEZONE` (`Asia/Kolkata`), startup catch-up scan, deterministic `taskId:YYYY-MM-DD` reminder deduplication, and periodic `CampaignAccounts` reconciliation repair pass.
+- **Objective:** Implement `node-cron` daily 09:00 reminder job and daily 09:15 audience reconciliation repair pass in `APP_TIMEZONE` (`Asia/Kolkata`), startup catch-up scan, deterministic `taskId:YYYY-MM-DD` reminder deduplication, and periodic `CampaignAccounts` reconciliation.
 - **Dependencies:** `TASK-002` (`timezone.js`), `TASK-011` (`campaignAudienceService`), `TASK-012` (`Task`), `TASK-013` (`Notification`), `TASK-015` (Socket.IO).
 - **Relevant documents:** `docs/requirements-v1.0.md` §1.8, U-08, U-09; `docs/database-schema.md` §§2.8, 2.9, 3.1; `docs/architecture.md` §§6, 7.
 - **Expected files/modules:**

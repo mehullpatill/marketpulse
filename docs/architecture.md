@@ -152,7 +152,7 @@ An in-process scheduler cannot run while its host is asleep or stopped. Producti
 
 **Approved — event-driven recomputation:** reevaluate affected active campaigns when a Company is created, restored, archived, or changed in an audience-relevant field (industry, location, companySize, intentScore); when scoring changes intentScore; and when a Campaign is created, activated, edited (criteria or date window), or completed. Recompute only affected company/campaign pairs where practical. If a company stops matching, set leftAt; if it starts matching again, create a new membership row with joinedAt. Use an idempotent service so repeated triggers do not create duplicate active rows.
 
-**Approved:** add a periodic reconciliation pass as a repair mechanism for missed triggers, not as the primary update mechanism. Use synchronous service-level recomputation when the relevant company, score or campaign mutation succeeds, with the approved periodic reconciliation pass repairing missed triggers; a durable event/outbox system is not required.
+**Approved:** add a periodic reconciliation pass (daily at 09:15 in `APP_TIMEZONE`) as a repair mechanism for missed triggers, not as the primary update mechanism. Use synchronous service-level recomputation when the relevant company, score or campaign mutation succeeds, with the approved periodic reconciliation pass repairing missed triggers; a durable event/outbox system is not required.
 
 ## 8. MongoDB transactions and Atlas Free tier
 

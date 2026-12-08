@@ -1,7 +1,7 @@
 # MarketPulse — Authorization Matrix
 
-**Status:** Approved v1.3 · 8 December 2026
-**Sources:** requirements-v1.0.md, database-schema.md, api-contract.md, and supervisor-approved decisions A1–A4 and B1–B7.
+**Status:** Approved v1.4 · 8 December 2026
+**Sources:** requirements-v1.0.md, database-schema.md, api-contract.md, and supervisor-approved decisions A1–A4, B1–B7, and the task-assignee eligibility clarification.
 
 ## 1. Scope definitions
 
@@ -62,7 +62,7 @@ Legend: G = global; T = team; P = unassigned pool; O = own; M = marketing; R = r
 - Role change or disable also requires a compatible Active replacement when the target has dependent records or direct reports; these operations must not demote, disable or delete the last Active Admin.
 - Every Sales Representative has exactly one Active Sales Manager as managerId.
 - Admin may assign any eligible Active Sales Rep/Sales Manager as Company owner and Lead assignee. Sales Manager may assign within team/pool, including self where the field permits a Sales Manager; Sales Representatives cannot assign these records.
-- Sales Managers may assign Tasks to themselves and their direct-report team members.
+- Task assignment: Admin may assign to any Active Admin, Sales Manager, or Sales Representative; Marketing Managers are not eligible because they cannot access Tasks. Sales Managers may assign to themselves and their direct-report Sales Representatives. Sales Representatives are forced to self-assignment.
 - All roles may filter Leads by campaignId; the filter never expands the records visible to the caller.
 - See requirements-v1.0.md §1.1 and Addendum 1 U-01/U-02; database-schema.md §§2.1–2.9 and 3.1; api-contract.md §§A3.10–A3.13 and B11.
 
