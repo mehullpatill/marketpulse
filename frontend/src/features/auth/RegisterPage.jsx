@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FormField } from '../../components/FormField.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -13,6 +13,12 @@ export function RegisterPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [registeredUser, setRegisteredUser] = useState(null);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Request access — Insyra CRM';
+    }
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -75,7 +81,7 @@ export function RegisterPage() {
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-6">
           <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            MarketPulse CRM
+            Insyra CRM
           </p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">Request CRM access</h1>
           <p className="mt-1 text-sm text-slate-600">

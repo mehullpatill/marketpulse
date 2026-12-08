@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
+import { getSalesAnalytics } from '../../services/analyticsApi.js';
 import { listCompanies } from '../../services/companiesApi.js';
 import { listContacts } from '../../services/contactsApi.js';
 import {
@@ -15,10 +17,12 @@ import { ROLES } from '../../utils/navigation.js';
 import { formatContactName } from '../contacts/contactUtils.js';
 import { LeadFormModal } from './LeadFormModal.jsx';
 import {
-  LEAD_SOURCES,
-  LEAD_STATUSES,
+  buildLeadListQuery,
   canFilterUnassignedOrAssignee,
   formatLeadValue,
+  LEAD_SORT_OPTIONS,
+  LEAD_SOURCES,
+  LEAD_STATUSES,
 } from './leadUtils.js';
 
 const STATUS_BADGE_STYLES = {
@@ -35,8 +39,6 @@ export function LeadsListPage() {
   const { user } = useAuth();
   const canFilterPool = canFilterUnassignedOrAssignee(user?.role);
 
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [statusFilter, setStatusFilter] = useState('');
   const [companyFilter, setCompanyFilter] = useState('');
   const [contactFilter, setContactFilter] = useState('');
@@ -47,6 +49,13 @@ export function LeadsListPage() {
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
+
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery: debouncedSearch,
+    clearSearch,
+  } = useDebouncedSearch(350, () => setPage(1));
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -86,12 +95,32 @@ export function LeadsListPage() {
         } catch {
           // Ignore optional lookup errors.
         }
+      } else if (user?.role === ROLES.SALES_MANAGER && user?.id) {
+        try {
+          const salesAnalytics = await getSalesAnalytics().catch(() => null);
+          const seen = new Set([String(user.id)]);
+          const teamUsers = [
+            { id: user.id, name: `${user.name || user.email} (Me)` },
+          ];
+          for (const rep of salesAnalytics?.repPerformance || []) {
+            const repId = String(rep.userId);
+            if (!seen.has(repId)) {
+              seen.add(repId);
+              teamUsers.push({ id: repId, name: rep.name });
+            }
+          }
+          if (!ignore) {
+            setAssignableUsers(teamUsers);
+          }
+        } catch {
+          // Ignore optional lookup errors.
+        }
       }
     })();
     return () => {
       ignore = true;
     };
-  }, [user?.role]);
+  }, [user?.role, user?.id, user?.name, user?.email]);
 
   const companyNameMap = useMemo(
     () => new Map(companies.map((c) => [c.id, c.name])),
@@ -122,23 +151,24 @@ export function LeadsListPage() {
     setLoading(true);
     setErrorMessage('');
     try {
-      return await listLeads({
-        page,
-        pageSize: 20,
-        sortBy,
-        sortOrder,
-        q: debouncedSearch.trim(),
-        status: statusFilter,
-        companyId: companyFilter,
-        contactId: contactFilter,
-        source: sourceFilter,
-        campaignId: campaignFilter,
-        unassigned: canFilterPool && unassignedFilter ? unassignedFilter : undefined,
-        assignedTo:
-          canFilterPool && unassignedFilter !== 'true' && assignedToFilter
-            ? assignedToFilter
-            : undefined,
-      });
+      const query = buildLeadListQuery(
+        {
+          page,
+          pageSize: 20,
+          sortBy,
+          sortOrder,
+          q: debouncedSearch,
+          status: statusFilter,
+          companyId: companyFilter,
+          contactId: contactFilter,
+          source: sourceFilter,
+          campaignId: campaignFilter,
+          unassigned: unassignedFilter,
+          assignedTo: assignedToFilter,
+        },
+        user?.role
+      );
+      return await listLeads(query);
     } finally {
       setLoading(false);
     }
@@ -155,6 +185,7 @@ export function LeadsListPage() {
     canFilterPool,
     unassignedFilter,
     assignedToFilter,
+    user?.role,
     reloadTick,
   ]);
 
@@ -185,12 +216,148 @@ export function LeadsListPage() {
     };
   }
 
+  function handleResetFilters() {
+    clearSearch();
+    setStatusFilter('');
+    setCompanyFilter('');
+    setContactFilter('');
+    setSourceFilter('');
+    setCampaignFilter('');
+    setUnassignedFilter('');
+    setAssignedToFilter('');
+    setSortBy('createdAt');
+    setSortOrder('desc');
+    setPage(1);
+  }
+
+  const secondaryActiveCount = [
+    companyFilter,
+    contactFilter,
+    sourceFilter,
+    campaignFilter,
+    canFilterPool ? unassignedFilter : '',
+    canFilterPool ? assignedToFilter : '',
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() ||
+      statusFilter ||
+      secondaryActiveCount > 0 ||
+      sortBy !== 'createdAt' ||
+      sortOrder !== 'desc'
+  );
+
   async function handleCreate(payload) {
     await createLead(payload);
     setShowCreateModal(false);
     setPage(1);
     setReloadTick((t) => t + 1);
   }
+
+  const secondaryFilters = (
+    <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+      <select
+        aria-label="Filter by company"
+        value={companyFilter}
+        onChange={(e) => {
+          setPage(1);
+          setCompanyFilter(e.target.value);
+          setContactFilter('');
+        }}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All accessible companies</option>
+        {companies.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter by contact"
+        value={contactFilter}
+        onChange={(e) => resetPageAndSet(setContactFilter)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All contacts</option>
+        {filteredContactsForSelect.map((c) => (
+          <option key={c.id} value={c.id}>
+            {formatContactName(c)}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter by source"
+        value={sourceFilter}
+        onChange={(e) => resetPageAndSet(setSourceFilter)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All sources</option>
+        {LEAD_SOURCES.map((src) => (
+          <option key={src} value={src}>
+            {src}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter by campaign"
+        value={campaignFilter}
+        onChange={(e) => resetPageAndSet(setCampaignFilter)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All campaigns</option>
+        {campaigns.map((camp) => (
+          <option key={camp.id} value={camp.id}>
+            {camp.name}
+          </option>
+        ))}
+      </select>
+
+      {canFilterPool && (
+        <select
+          aria-label="Filter by assignment pool"
+          value={unassignedFilter}
+          onChange={(e) => {
+            const val = e.target.value;
+            setPage(1);
+            setUnassignedFilter(val);
+            if (val === 'true') {
+              setAssignedToFilter('');
+            }
+          }}
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">All assignments</option>
+          <option value="true">Unassigned pool only</option>
+          <option value="false">Assigned only</option>
+        </select>
+      )}
+
+      {canFilterPool && (
+        <select
+          aria-label="Filter by assignee"
+          value={assignedToFilter}
+          disabled={unassignedFilter === 'true'}
+          onChange={(e) => resetPageAndSet(setAssignedToFilter)(e.target.value)}
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">Any assignee</option>
+          {assignableUsers.length > 0 ? (
+            assignableUsers.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))
+          ) : (
+            user?.id && <option value={user.id}>Assigned to me ({user.name})</option>
+          )}
+        </select>
+      )}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -211,153 +378,62 @@ export function LeadsListPage() {
         </button>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-        <input
-          type="search"
-          aria-label="Search leads by title"
-          value={searchInput}
-          onChange={(e) => {
-            setPage(1);
-            setSearchInput(e.target.value);
-          }}
-          placeholder="Search lead title..."
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-        />
+      <ListToolbar
+        toolbarLabel="Lead filters"
+        secondaryFilters={secondaryFilters}
+        secondaryActiveCount={secondaryActiveCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-2.5">
+          <div className="col-span-2">
+            <label htmlFor="lead-search" className="sr-only">
+              Search leads
+            </label>
+            <input
+              id="lead-search"
+              type="search"
+              aria-label="Search leads by title"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search lead title..."
+              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+          </div>
 
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => resetPageAndSet(setStatusFilter)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All statuses</option>
-          {LEAD_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by company"
-          value={companyFilter}
-          onChange={(e) => {
-            setPage(1);
-            setCompanyFilter(e.target.value);
-            setContactFilter('');
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All accessible companies</option>
-          {companies.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by contact"
-          value={contactFilter}
-          onChange={(e) => resetPageAndSet(setContactFilter)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All contacts</option>
-          {filteredContactsForSelect.map((c) => (
-            <option key={c.id} value={c.id}>
-              {formatContactName(c)}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by source"
-          value={sourceFilter}
-          onChange={(e) => resetPageAndSet(setSourceFilter)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All sources</option>
-          {LEAD_SOURCES.map((src) => (
-            <option key={src} value={src}>
-              {src}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by campaign"
-          value={campaignFilter}
-          onChange={(e) => resetPageAndSet(setCampaignFilter)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All campaigns</option>
-          {campaigns.map((camp) => (
-            <option key={camp.id} value={camp.id}>
-              {camp.name}
-            </option>
-          ))}
-        </select>
-
-        {canFilterPool && (
           <select
-            aria-label="Filter by assignment pool"
-            value={unassignedFilter}
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => resetPageAndSet(setStatusFilter)(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="">All statuses</option>
+            {LEAD_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Sort leads by"
+            value={`${sortBy}:${sortOrder}`}
             onChange={(e) => {
-              const val = e.target.value;
+              const [field, order] = e.target.value.split(':');
               setPage(1);
-              setUnassignedFilter(val);
-              if (val === 'true') {
-                setAssignedToFilter('');
-              }
+              setSortBy(field);
+              setSortOrder(order);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
           >
-            <option value="">All assignments</option>
-            <option value="true">Unassigned pool only</option>
-            <option value="false">Assigned only</option>
+            {LEAD_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
-        )}
-
-        {canFilterPool && (
-          <select
-            aria-label="Filter by assignee"
-            value={assignedToFilter}
-            disabled={unassignedFilter === 'true'}
-            onChange={(e) => resetPageAndSet(setAssignedToFilter)(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100"
-          >
-            <option value="">Any assignee</option>
-            {user?.role === ROLES.ADMIN ? (
-              assignableUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))
-            ) : (
-              <option value={user?.id}>Assigned to me ({user?.name})</option>
-            )}
-          </select>
-        )}
-
-        <select
-          aria-label="Sort leads by"
-          value={`${sortBy}:${sortOrder}`}
-          onChange={(e) => {
-            const [field, order] = e.target.value.split(':');
-            setPage(1);
-            setSortBy(field);
-            setSortOrder(order);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="createdAt:desc">Newest</option>
-          <option value="updatedAt:desc">Recently updated</option>
-          <option value="estimatedValue:desc">Highest value</option>
-          <option value="expectedCloseDate:asc">Earliest close date</option>
-          <option value="title:asc">Title (A–Z)</option>
-          <option value="status:asc">Status</option>
-        </select>
-      </div>
+        </div>
+      </ListToolbar>
 
       {errorMessage && (
         <div

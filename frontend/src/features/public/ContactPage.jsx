@@ -109,7 +109,7 @@ export function ContactPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Contact</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-          Get in touch with MarketPulse
+          Get in touch with Insyra
         </h1>
         <p className="mt-2 text-sm text-slate-600">
           Tell us about your team and goals. Our team will follow up using the contact details you

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCompanyFormPayload,
+  buildCompanyListQuery,
   canArchiveOrRestoreCompany,
+  canFilterCompanyOwnership,
   canViewArchivedCompanies,
   canWriteCompanies,
+  COMPANY_SIZES,
+  COMPANY_SORT_OPTIONS,
   formatInrAmount,
 } from '../../src/features/companies/companyUtils.js';
 import {
   buildContactFormPayload,
+  buildContactListQuery,
   canWriteContacts,
+  CONTACT_SORT_OPTIONS,
   normalizeContactPhone,
 } from '../../src/features/contacts/contactUtils.js';
 import * as contactsApi from '../../src/services/contactsApi.js';
@@ -176,5 +182,79 @@ describe('Frontend TASK-002 Companies & Contacts unit tests', () => {
     expect(adminNav.find((i) => i.to === '/app/tasks')?.implemented).toBe(true);
     expect(adminNav.find((i) => i.to === '/app/analytics')?.implemented).toBe(true);
     expect(adminNav.find((i) => i.to === '/app/users')?.implemented).toBe(true);
+  });
+
+  it('builds role-safe company and contact list queries including companySize, ownership, and sort options', () => {
+    expect(COMPANY_SIZES).toEqual(['Small', 'Medium', 'Large']);
+    expect(COMPANY_SORT_OPTIONS.some((o) => o.value === 'intentScore:asc')).toBe(true);
+    expect(CONTACT_SORT_OPTIONS.some((o) => o.value === 'firstName:desc')).toBe(true);
+
+    expect(canFilterCompanyOwnership(ROLES.ADMIN)).toBe(true);
+    expect(canFilterCompanyOwnership(ROLES.SALES_MANAGER)).toBe(true);
+    expect(canFilterCompanyOwnership(ROLES.MARKETING_MANAGER)).toBe(true);
+    expect(canFilterCompanyOwnership(ROLES.SALES_REP)).toBe(false);
+
+    // Sales Rep omits ownership and archived query params even if passed in state
+    expect(
+      buildCompanyListQuery(
+        {
+          page: 2,
+          q: '  acme ',
+          companySize: 'Large',
+          unassigned: 'true',
+          ownerId: 'u1',
+          archivedOnly: true,
+        },
+        ROLES.SALES_REP
+      )
+    ).toEqual({
+      page: 2,
+      pageSize: 20,
+      sortBy: 'updatedAt',
+      sortOrder: 'desc',
+      q: 'acme',
+      companySize: 'Large',
+    });
+
+    // Admin allows ownership & archived filters and omits ownerId when unassigned='true'
+    expect(
+      buildCompanyListQuery(
+        {
+          page: 1,
+          companySize: 'Medium',
+          unassigned: 'true',
+          ownerId: 'u1',
+          archivedOnly: true,
+          intentTier: 'High',
+        },
+        ROLES.ADMIN
+      )
+    ).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'updatedAt',
+      sortOrder: 'desc',
+      companySize: 'Medium',
+      intentTier: 'High',
+      archived: 'true',
+      unassigned: 'true',
+    });
+
+    expect(
+      buildContactListQuery({
+        page: 1,
+        q: '  asha ',
+        companyId: 'c1',
+        sortBy: 'firstName',
+        sortOrder: 'desc',
+      })
+    ).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'firstName',
+      sortOrder: 'desc',
+      q: 'asha',
+      companyId: 'c1',
+    });
   });
 });

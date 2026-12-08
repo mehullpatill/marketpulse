@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildLeadFormPayload,
+  buildLeadListQuery,
   canAccessLeads,
   canAssignLeads,
   canEditLeadStatus,
   canFilterUnassignedOrAssignee,
   canReopenFinalLead,
   isFinalLeadStatus,
+  LEAD_SORT_OPTIONS,
 } from '../../src/features/leads/leadUtils.js';
 import { apiClient } from '../../src/services/apiClient.js';
 import { listLeads } from '../../src/services/leadsApi.js';
@@ -148,5 +150,46 @@ describe('Frontend TASK-003 Leads unit tests', () => {
       },
     });
     spy.mockRestore();
+  });
+
+  it('builds role-safe lead list queries and omits unassigned/assignedTo for Sales Rep', () => {
+    expect(LEAD_SORT_OPTIONS.some((o) => o.value === 'estimatedValue:asc')).toBe(true);
+
+    expect(
+      buildLeadListQuery(
+        {
+          page: 1,
+          q: ' enterprise ',
+          status: 'Qualified',
+          unassigned: 'false',
+          assignedTo: 'u2',
+        },
+        ROLES.SALES_REP
+      )
+    ).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+      q: 'enterprise',
+      status: 'Qualified',
+    });
+
+    expect(
+      buildLeadListQuery(
+        {
+          page: 1,
+          unassigned: 'true',
+          assignedTo: 'u2',
+        },
+        ROLES.SALES_MANAGER
+      )
+    ).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+      unassigned: 'true',
+    });
   });
 });

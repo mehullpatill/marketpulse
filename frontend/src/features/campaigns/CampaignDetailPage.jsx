@@ -148,10 +148,6 @@ export function CampaignDetailPage() {
     }
   }, [canManage, loadMembers]);
 
-  useEffect(() => {
-    setMemberPage(1);
-  }, [activeOnly, memberSortOrder]);
-
   async function handleSaved() {
     await Promise.all([loadCampaign(), loadReport(), loadMembers()]);
   }
@@ -458,7 +454,10 @@ export function CampaignDetailPage() {
               <select
                 aria-label="Filter membership status"
                 value={activeOnly}
-                onChange={(e) => setActiveOnly(e.target.value)}
+                onChange={(e) => {
+                  setMemberPage(1);
+                  setActiveOnly(e.target.value);
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-600 focus:outline-none"
               >
                 <option value="false">All history</option>
@@ -467,7 +466,10 @@ export function CampaignDetailPage() {
               <select
                 aria-label="Sort membership history"
                 value={memberSortOrder}
-                onChange={(e) => setMemberSortOrder(e.target.value)}
+                onChange={(e) => {
+                  setMemberPage(1);
+                  setMemberSortOrder(e.target.value);
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-600 focus:outline-none"
               >
                 <option value="desc">Newest joined first</option>

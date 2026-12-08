@@ -1,35 +1,52 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IntentBadge } from '../../components/IntentBadge.jsx';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
+import { getSalesAnalytics } from '../../services/analyticsApi.js';
 import { createCompany, listCompanies } from '../../services/companiesApi.js';
+import { listActiveAssignableUsers } from '../../services/leadsApi.js';
+import { ROLES } from '../../utils/navigation.js';
 import { CompanyFormModal } from './CompanyFormModal.jsx';
 import {
-  COMPANY_ACCOUNT_STATUSES,
-  COMPANY_INDUSTRIES,
-  INTENT_TIERS,
+  buildCompanyListQuery,
+  canFilterCompanyOwnership,
   canViewArchivedCompanies,
   canWriteCompanies,
+  COMPANY_ACCOUNT_STATUSES,
+  COMPANY_INDUSTRIES,
+  COMPANY_SIZES,
+  COMPANY_SORT_OPTIONS,
+  INTENT_TIERS,
 } from './companyUtils.js';
 
 export function CompaniesListPage() {
   const { user } = useAuth();
   const canWrite = canWriteCompanies(user?.role);
   const canViewArchived = canViewArchivedCompanies(user?.role);
-
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedSearch = useDebouncedValue(searchInput, 350);
+  const canFilterOwnership = canFilterCompanyOwnership(user?.role);
 
   const [industry, setIndustry] = useState('');
+  const [companySize, setCompanySize] = useState('');
   const [accountStatus, setAccountStatus] = useState('');
   const [intentTier, setIntentTier] = useState('');
+  const [unassigned, setUnassigned] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [sortBy, setSortBy] = useState('updatedAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
 
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery: debouncedSearch,
+    clearSearch,
+  } = useDebouncedSearch(350, () => setPage(1));
+
+  const [assignableOwners, setAssignableOwners] = useState([]);
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,22 +54,73 @@ export function CompaniesListPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
+  useEffect(() => {
+    if (!canFilterOwnership || !user?.role) {
+      setAssignableOwners([]);
+      return undefined;
+    }
+
+    let ignore = false;
+    (async () => {
+      try {
+        if (user.role === ROLES.ADMIN) {
+          const users = await listActiveAssignableUsers();
+          if (!ignore) setAssignableOwners(users || []);
+        } else if (user.role === ROLES.SALES_MANAGER && user?.id) {
+          const salesAnalytics = await getSalesAnalytics().catch(() => null);
+          const seen = new Set([String(user.id)]);
+          const options = [
+            { id: user.id, name: `${user.name || user.email} (Me)` },
+          ];
+          for (const rep of salesAnalytics?.repPerformance || []) {
+            const repId = String(rep.userId);
+            if (!seen.has(repId)) {
+              seen.add(repId);
+              options.push({ id: repId, name: rep.name });
+            }
+          }
+          if (!ignore) setAssignableOwners(options);
+        }
+      } catch {
+        // Owner lookup degrades gracefully without blocking companies list.
+      }
+    })();
+
+    return () => {
+      ignore = true;
+    };
+  }, [canFilterOwnership, user?.id, user?.name, user?.email, user?.role]);
+
+  const ownerNameMap = useMemo(() => {
+    const map = new Map(assignableOwners.map((u) => [String(u.id), u.name]));
+    if (user?.id && user?.name) {
+      map.set(String(user.id), user.name);
+    }
+    return map;
+  }, [assignableOwners, user?.id, user?.name]);
+
   const loadCompanies = useCallback(async () => {
     setLoading(true);
     setErrorMessage('');
     try {
-      const result = await listCompanies({
-        page,
-        pageSize: 20,
-        sortBy,
-        sortOrder,
-        q: debouncedSearch.trim(),
-        industry,
-        accountStatus,
-        intentTier,
-        archived: canViewArchived && archivedOnly ? 'true' : undefined,
-      });
-      return result;
+      const query = buildCompanyListQuery(
+        {
+          page,
+          pageSize: 20,
+          sortBy,
+          sortOrder,
+          q: debouncedSearch,
+          industry,
+          companySize,
+          accountStatus,
+          intentTier,
+          archivedOnly,
+          unassigned,
+          ownerId,
+        },
+        user?.role
+      );
+      return await listCompanies(query);
     } finally {
       setLoading(false);
     }
@@ -62,10 +130,13 @@ export function CompaniesListPage() {
     sortOrder,
     debouncedSearch,
     industry,
+    companySize,
     accountStatus,
     intentTier,
-    canViewArchived,
     archivedOnly,
+    unassigned,
+    ownerId,
+    user?.role,
     reloadTick,
   ]);
 
@@ -96,12 +167,138 @@ export function CompaniesListPage() {
     };
   }
 
+  function handleResetFilters() {
+    clearSearch();
+    setIndustry('');
+    setCompanySize('');
+    setAccountStatus('');
+    setIntentTier('');
+    setUnassigned('');
+    setOwnerId('');
+    setArchivedOnly(false);
+    setSortBy('updatedAt');
+    setSortOrder('desc');
+    setPage(1);
+  }
+
+  const secondaryActiveCount = [
+    industry,
+    companySize,
+    intentTier,
+    canFilterOwnership ? unassigned : '',
+    canFilterOwnership ? ownerId : '',
+    canViewArchived && archivedOnly ? 'archived' : '',
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() ||
+      accountStatus ||
+      secondaryActiveCount > 0 ||
+      sortBy !== 'updatedAt' ||
+      sortOrder !== 'desc'
+  );
+
   async function handleCreate(payload) {
     await createCompany(payload);
     setShowCreateModal(false);
     setPage(1);
     setReloadTick((t) => t + 1);
   }
+
+  const secondaryFilters = (
+    <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <select
+        aria-label="Filter by industry"
+        value={industry}
+        onChange={(e) => resetToFirstPage(setIndustry)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All industries</option>
+        {COMPANY_INDUSTRIES.map((ind) => (
+          <option key={ind} value={ind}>
+            {ind}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter by company size"
+        value={companySize}
+        onChange={(e) => resetToFirstPage(setCompanySize)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All sizes</option>
+        {COMPANY_SIZES.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter by intent tier"
+        value={intentTier}
+        onChange={(e) => resetToFirstPage(setIntentTier)(e.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        <option value="">All intent tiers</option>
+        {INTENT_TIERS.map((tier) => (
+          <option key={tier} value={tier}>
+            {tier} intent
+          </option>
+        ))}
+      </select>
+
+      {canFilterOwnership && (
+        <select
+          aria-label="Filter by ownership pool"
+          value={unassigned}
+          onChange={(e) => {
+            const val = e.target.value;
+            setPage(1);
+            setUnassigned(val);
+            if (val === 'true') {
+              setOwnerId('');
+            }
+          }}
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">All ownership</option>
+          <option value="true">Unassigned pool</option>
+          <option value="false">Assigned only</option>
+        </select>
+      )}
+
+      {canFilterOwnership && assignableOwners.length > 0 && (
+        <select
+          aria-label="Filter by owner"
+          value={ownerId}
+          disabled={unassigned === 'true'}
+          onChange={(e) => resetToFirstPage(setOwnerId)(e.target.value)}
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">Any owner</option>
+          {assignableOwners.map((owner) => (
+            <option key={owner.id} value={owner.id}>
+              {owner.name}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {canViewArchived && (
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+          <input
+            type="checkbox"
+            checked={archivedOnly}
+            onChange={(e) => resetToFirstPage(setArchivedOnly)(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span>Archived only</span>
+        </label>
+      )}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -124,67 +321,42 @@ export function CompaniesListPage() {
         )}
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6">
-        <div className="lg:col-span-2">
-          <label htmlFor="company-search" className="sr-only">
-            Search companies
-          </label>
-          <input
-            id="company-search"
-            type="search"
-            value={searchInput}
-            onChange={(e) => {
-              setPage(1);
-              setSearchInput(e.target.value);
-            }}
-            placeholder="Search name, domain, or location..."
-            className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-          />
-        </div>
+      <ListToolbar
+        toolbarLabel="Company filters"
+        secondaryFilters={secondaryFilters}
+        secondaryActiveCount={secondaryActiveCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-2.5">
+          <div className="col-span-2">
+            <label htmlFor="company-search" className="sr-only">
+              Search companies
+            </label>
+            <input
+              id="company-search"
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search name, domain, or location..."
+              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+          </div>
 
-        <select
-          aria-label="Filter by industry"
-          value={industry}
-          onChange={(e) => resetToFirstPage(setIndustry)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All industries</option>
-          {COMPANY_INDUSTRIES.map((ind) => (
-            <option key={ind} value={ind}>
-              {ind}
-            </option>
-          ))}
-        </select>
+          <select
+            aria-label="Filter by account status"
+            value={accountStatus}
+            onChange={(e) => resetToFirstPage(setAccountStatus)(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="">All statuses</option>
+            {COMPANY_ACCOUNT_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
 
-        <select
-          aria-label="Filter by account status"
-          value={accountStatus}
-          onChange={(e) => resetToFirstPage(setAccountStatus)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All statuses</option>
-          {COMPANY_ACCOUNT_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by intent tier"
-          value={intentTier}
-          onChange={(e) => resetToFirstPage(setIntentTier)(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All intent tiers</option>
-          {INTENT_TIERS.map((tier) => (
-            <option key={tier} value={tier}>
-              {tier} intent
-            </option>
-          ))}
-        </select>
-
-        <div className="flex gap-2">
           <select
             aria-label="Sort companies by"
             value={`${sortBy}:${sortOrder}`}
@@ -194,28 +366,16 @@ export function CompaniesListPage() {
               setSortBy(field);
               setSortOrder(order);
             }}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
           >
-            <option value="updatedAt:desc">Recently updated</option>
-            <option value="intentScore:desc">Highest intent</option>
-            <option value="name:asc">Name (A–Z)</option>
-            <option value="annualRevenue:desc">Highest revenue</option>
-            <option value="createdAt:desc">Newest</option>
+            {COMPANY_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
-
-        {canViewArchived && (
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-6">
-            <input
-              type="checkbox"
-              checked={archivedOnly}
-              onChange={(e) => resetToFirstPage(setArchivedOnly)(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            Show archived companies only
-          </label>
-        )}
-      </div>
+      </ListToolbar>
 
       {errorMessage && (
         <div
@@ -276,7 +436,9 @@ export function CompaniesListPage() {
                     <td className="px-4 py-3 text-slate-700">{company.accountStatus}</td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       {company.ownerId ? (
-                        <span className="font-mono">{company.ownerId.slice(-6)}</span>
+                        ownerNameMap.get(String(company.ownerId)) || (
+                          <span className="font-mono">{company.ownerId.slice(-6)}</span>
+                        )
                       ) : (
                         'Unassigned'
                       )}

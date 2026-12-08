@@ -13,28 +13,28 @@ export async function listCampaigns(params = {}, callerRole = null) {
     query.targetMetric = params.targetMetric;
   }
 
-  const response = await apiClient.get('/campaigns', { params: query });
-  return response.data;
+  const payload = await apiClient.get('/campaigns', { params: query });
+  return payload;
 }
 
 export async function getCampaignById(id) {
-  const response = await apiClient.get(`/campaigns/${id}`);
-  return response.data.data.campaign;
+  const payload = await apiClient.get(`/campaigns/${id}`);
+  return payload.data.campaign;
 }
 
 export async function createCampaign(body) {
-  const response = await apiClient.post('/campaigns', body);
-  return response.data.data.campaign;
+  const payload = await apiClient.post('/campaigns', body);
+  return payload.data.campaign;
 }
 
 export async function updateCampaign(id, body) {
-  const response = await apiClient.patch(`/campaigns/${id}`, body);
-  return response.data.data.campaign;
+  const payload = await apiClient.patch(`/campaigns/${id}`, body);
+  return payload.data.campaign;
 }
 
 export async function deleteCampaign(id) {
-  const response = await apiClient.delete(`/campaigns/${id}`);
-  return response.data.data;
+  const payload = await apiClient.delete(`/campaigns/${id}`);
+  return payload.data;
 }
 
 export async function listCampaignMembers(id, params = {}) {
@@ -46,13 +46,13 @@ export async function listCampaignMembers(id, params = {}) {
   }
   if (params.sortOrder) query.sortOrder = params.sortOrder;
 
-  const response = await apiClient.get(`/campaigns/${id}/members`, {
+  const payload = await apiClient.get(`/campaigns/${id}/members`, {
     params: query,
   });
-  return response.data;
+  return payload;
 }
 
 export async function getCampaignReport(id) {
-  const response = await apiClient.get(`/campaigns/${id}/report`);
-  return response.data.data;
+  const payload = await apiClient.get(`/campaigns/${id}/report`);
+  return payload.data;
 }

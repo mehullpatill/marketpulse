@@ -27,6 +27,47 @@ export const CRM_LEAD_SOURCES = Object.freeze([
   'other',
 ]);
 
+export const LEAD_SORT_OPTIONS = Object.freeze([
+  { value: 'createdAt:desc', label: 'Newest' },
+  { value: 'createdAt:asc', label: 'Oldest' },
+  { value: 'updatedAt:desc', label: 'Recently updated' },
+  { value: 'estimatedValue:desc', label: 'Highest value' },
+  { value: 'estimatedValue:asc', label: 'Lowest value' },
+  { value: 'expectedCloseDate:asc', label: 'Earliest close date' },
+  { value: 'expectedCloseDate:desc', label: 'Latest close date' },
+  { value: 'title:asc', label: 'Title (A–Z)' },
+  { value: 'title:desc', label: 'Title (Z–A)' },
+  { value: 'status:asc', label: 'Status' },
+]);
+
+/**
+ * Build role-safe query params for GET /api/leads.
+ */
+export function buildLeadListQuery(filters = {}, role = '') {
+  const allowPoolFilter = canFilterUnassignedOrAssignee(role);
+  const query = {
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? 20,
+    sortBy: filters.sortBy || 'createdAt',
+    sortOrder: filters.sortOrder || 'desc',
+  };
+  if (filters.q && String(filters.q).trim()) {
+    query.q = String(filters.q).trim();
+  }
+  if (filters.status) query.status = filters.status;
+  if (filters.companyId) query.companyId = filters.companyId;
+  if (filters.contactId) query.contactId = filters.contactId;
+  if (filters.source) query.source = filters.source;
+  if (filters.campaignId) query.campaignId = filters.campaignId;
+  if (allowPoolFilter && filters.unassigned) {
+    query.unassigned = filters.unassigned;
+  }
+  if (allowPoolFilter && filters.unassigned !== 'true' && filters.assignedTo) {
+    query.assignedTo = filters.assignedTo;
+  }
+  return query;
+}
+
 export function canAccessLeads(role) {
   return (
     role === ROLES.ADMIN ||

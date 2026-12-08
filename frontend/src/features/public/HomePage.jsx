@@ -51,7 +51,7 @@ export function HomePage() {
           Connect account engagement signals with your sales and marketing workflow.
         </h1>
         <p className="mt-4 max-w-2xl text-base text-slate-600">
-          MarketPulse brings company and contact management, visitor intent tracking, campaign
+          Insyra brings company and contact management, visitor intent tracking, campaign
           attribution, follow-up tasks, and role-scoped analytics into one unified platform.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">

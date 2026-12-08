@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
+import { getSalesAnalytics } from '../../services/analyticsApi.js';
 import { listCompanies } from '../../services/companiesApi.js';
 import { listLeads } from '../../services/leadsApi.js';
 import { listActiveTaskAssignees, listTasks } from '../../services/tasksApi.js';
@@ -34,9 +36,6 @@ export function TasksListPage() {
   const { user } = useAuth();
   const canFilterAssignee = canFilterOrAssignTasks(user?.role);
 
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedQuery = useDebouncedValue(searchInput, 300);
-
   const [statusFilter, setStatusFilter] = useState('');
   const [companyIdFilter, setCompanyIdFilter] = useState('');
   const [leadIdFilter, setLeadIdFilter] = useState('');
@@ -46,6 +45,14 @@ export function TasksListPage() {
   const [sortBy, setSortBy] = useState('dueAt');
   const [sortOrder, setSortOrder] = useState('asc');
   const [page, setPage] = useState(1);
+
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery,
+    clearSearch,
+  } = useDebouncedSearch(300, () => setPage(1));
+  const requestSeqRef = useRef(0);
 
   const [companies, setCompanies] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -85,7 +92,20 @@ export function TasksListPage() {
         if (user?.role === ROLES.ADMIN) {
           setAssignees(adminUsers || []);
         } else if (user?.role === ROLES.SALES_MANAGER && user?.id) {
-          setAssignees([{ id: user.id, name: `${user.name || user.email} (Self)` }]);
+          const salesAnalytics = await getSalesAnalytics().catch(() => null);
+          const seen = new Set([String(user.id)]);
+          const teamOptions = [
+            { id: user.id, name: `${user.name || user.email} (Self)` },
+          ];
+          for (const rep of salesAnalytics?.repPerformance || []) {
+            const repId = String(rep.userId);
+            if (!seen.has(repId)) {
+              seen.add(repId);
+              teamOptions.push({ id: repId, name: rep.name });
+            }
+          }
+          if (!active) return;
+          setAssignees(teamOptions);
         } else {
           setAssignees([]);
         }
@@ -101,6 +121,7 @@ export function TasksListPage() {
   }, [companyIdFilter, user]);
 
   const fetchTasks = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError('');
     try {
@@ -120,12 +141,16 @@ export function TasksListPage() {
         },
         user?.role
       );
+      if (reqId !== requestSeqRef.current) return;
       setItems(payload.items || []);
       setPagination(payload.pagination || null);
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err?.message || 'Failed to load tasks.');
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     page,
@@ -146,19 +171,138 @@ export function TasksListPage() {
     fetchTasks();
   }, [fetchTasks]);
 
-  useEffect(() => {
+  function resetPageAndSet(setter) {
+    return (value) => {
+      setPage(1);
+      setter(value);
+    };
+  }
+
+  function handleResetFilters() {
+    clearSearch();
+    setStatusFilter('');
+    setCompanyIdFilter('');
+    setLeadIdFilter('');
+    setAssignedToFilter('');
+    setDueFrom('');
+    setDueTo('');
+    setSortBy('dueAt');
+    setSortOrder('asc');
     setPage(1);
-  }, [
-    debouncedQuery,
-    statusFilter,
+  }
+
+  const secondaryActiveCount = [
     companyIdFilter,
     leadIdFilter,
-    assignedToFilter,
+    canFilterAssignee ? assignedToFilter : '',
     dueFrom,
     dueTo,
-    sortBy,
-    sortOrder,
-  ]);
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() ||
+      statusFilter ||
+      secondaryActiveCount > 0 ||
+      sortBy !== 'dueAt' ||
+      sortOrder !== 'asc'
+  );
+
+  const secondaryFilters = (
+    <div
+      className={`grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 ${
+        canFilterAssignee ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+      }`}
+    >
+      <div className="self-end">
+        <label htmlFor="tasks-companyId" className="sr-only">
+          Filter by company
+        </label>
+        <select
+          id="tasks-companyId"
+          value={companyIdFilter}
+          onChange={(e) => {
+            setPage(1);
+            setCompanyIdFilter(e.target.value);
+            setLeadIdFilter('');
+          }}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">All companies</option>
+          {companies.map((company) => (
+            <option key={company.id} value={company.id}>
+              {company.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="self-end">
+        <label htmlFor="tasks-leadId" className="sr-only">
+          Filter by lead
+        </label>
+        <select
+          id="tasks-leadId"
+          value={leadIdFilter}
+          onChange={(e) => resetPageAndSet(setLeadIdFilter)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">All leads</option>
+          {leads.map((lead) => (
+            <option key={lead.id} value={lead.id}>
+              {lead.title}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {canFilterAssignee && (
+        <div className="self-end">
+          <label htmlFor="tasks-assignedTo" className="sr-only">
+            Filter by assignee
+          </label>
+          <select
+            id="tasks-assignedTo"
+            value={assignedToFilter}
+            onChange={(e) => resetPageAndSet(setAssignedToFilter)(e.target.value)}
+            className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="">All assignees</option>
+            {assignees.map((assignee) => (
+              <option key={assignee.id} value={assignee.id}>
+                {assignee.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="tasks-dueFrom" className="block text-[11px] font-medium text-slate-500">
+          Due from
+        </label>
+        <input
+          id="tasks-dueFrom"
+          type="date"
+          value={dueFrom}
+          onChange={(e) => resetPageAndSet(setDueFrom)(e.target.value)}
+          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="tasks-dueTo" className="block text-[11px] font-medium text-slate-500">
+          Due to
+        </label>
+        <input
+          id="tasks-dueTo"
+          type="date"
+          value={dueTo}
+          onChange={(e) => resetPageAndSet(setDueTo)(e.target.value)}
+          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        />
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -181,9 +325,15 @@ export function TasksListPage() {
         </button>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
+      <ListToolbar
+        toolbarLabel="Task filters"
+        secondaryFilters={secondaryFilters}
+        secondaryActiveCount={secondaryActiveCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-2.5">
+          <div className="col-span-2">
             <label htmlFor="tasks-search" className="sr-only">
               Search tasks
             </label>
@@ -204,7 +354,7 @@ export function TasksListPage() {
             <select
               id="tasks-status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => resetPageAndSet(setStatusFilter)(e.target.value)}
               className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             >
               <option value="">All statuses</option>
@@ -216,100 +366,12 @@ export function TasksListPage() {
             </select>
           </div>
 
-          <div>
-            <label htmlFor="tasks-companyId" className="sr-only">
-              Filter by company
-            </label>
-            <select
-              id="tasks-companyId"
-              value={companyIdFilter}
-              onChange={(e) => {
-                setCompanyIdFilter(e.target.value);
-                setLeadIdFilter('');
-              }}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="">All companies</option>
-              {companies.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="tasks-leadId" className="sr-only">
-              Filter by lead
-            </label>
-            <select
-              id="tasks-leadId"
-              value={leadIdFilter}
-              onChange={(e) => setLeadIdFilter(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="">All leads</option>
-              {leads.map((lead) => (
-                <option key={lead.id} value={lead.id}>
-                  {lead.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {canFilterAssignee && (
-            <div>
-              <label htmlFor="tasks-assignedTo" className="sr-only">
-                Filter by assignee
-              </label>
-              <select
-                id="tasks-assignedTo"
-                value={assignedToFilter}
-                onChange={(e) => setAssignedToFilter(e.target.value)}
-                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-              >
-                <option value="">All assignees</option>
-                {assignees.map((assignee) => (
-                  <option key={assignee.id} value={assignee.id}>
-                    {assignee.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="tasks-dueFrom" className="block text-xs font-medium text-slate-500">
-              Due from
-            </label>
-            <input
-              id="tasks-dueFrom"
-              type="date"
-              value={dueFrom}
-              onChange={(e) => setDueFrom(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="tasks-dueTo" className="block text-xs font-medium text-slate-500">
-              Due to
-            </label>
-            <input
-              id="tasks-dueTo"
-              type="date"
-              value={dueTo}
-              onChange={(e) => setDueTo(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            />
-          </div>
-
-          <div className="flex gap-2 self-end">
+          <div className="flex gap-1.5">
             <select
               aria-label="Sort tasks by"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              onChange={(e) => resetPageAndSet(setSortBy)(e.target.value)}
+              className="block min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             >
               {TASK_SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -320,15 +382,15 @@ export function TasksListPage() {
             <select
               aria-label="Sort direction"
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              className="block w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              onChange={(e) => resetPageAndSet(setSortOrder)(e.target.value)}
+              className="block w-20 shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             >
               <option value="asc">Asc</option>
               <option value="desc">Desc</option>
             </select>
           </div>
         </div>
-      </div>
+      </ListToolbar>
 
       {error && (
         <div

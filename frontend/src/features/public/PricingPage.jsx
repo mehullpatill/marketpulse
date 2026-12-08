@@ -16,10 +16,10 @@ export function PricingPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Pricing</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-          Contact MarketPulse for pricing information
+          Contact Insyra for pricing information
         </h1>
         <p className="mt-3 text-base text-slate-600">
-          MarketPulse pricing information is provided directly by our team based on your enquiry.
+          Insyra pricing information is provided directly by our team based on your enquiry.
           Reach out through our contact form to discuss your requirements or review the platform
           overview brochure.
         </p>

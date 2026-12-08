@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
 
@@ -14,12 +14,18 @@ export function PublicLayout() {
   const { isAuthenticated } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Insyra — B2B Sales & Marketing Intelligence';
+    }
+  }, []);
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/" className="text-lg font-bold tracking-tight text-slate-900">
-            MarketPulse
+            Insyra
           </Link>
 
           <nav aria-label="Public navigation" className="hidden items-center gap-6 md:flex">
@@ -113,7 +119,7 @@ export function PublicLayout() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p className="font-medium text-slate-700">
-            MarketPulse — B2B Sales &amp; Marketing Intelligence Platform
+            Insyra — B2B Sales &amp; Marketing Intelligence Platform
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/product" className="hover:text-slate-900">

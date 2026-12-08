@@ -182,13 +182,17 @@ describe('campaignsApi role filtering and response unwrapping', () => {
 
   it('omits targetMetric from listCampaigns query for Sales roles but keeps it for Admin/Marketing Manager', async () => {
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: { success: true, data: { items: [] }, meta: {} },
+      success: true,
+      data: { items: [{ id: 'camp1', name: 'Spring Launch' }] },
+      meta: { pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } },
     });
 
-    await listCampaigns(
+    const listRes = await listCampaigns(
       { status: 'Active', targetMetric: 'enquiries' },
       ROLES.SALES_REP
     );
+    expect(listRes.data.items).toHaveLength(1);
+    expect(listRes.meta.pagination.totalItems).toBe(1);
     expect(getSpy).toHaveBeenLastCalledWith('/campaigns', {
       params: { status: 'Active' },
     });
@@ -219,14 +223,16 @@ describe('campaignsApi role filtering and response unwrapping', () => {
       conversionRate: 25,
     };
     vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: { success: true, data: reportPayload },
+      success: true,
+      data: reportPayload,
     });
 
     const report = await getCampaignReport('c1');
     expect(report).toEqual(reportPayload);
 
     vi.spyOn(apiClient, 'delete').mockResolvedValueOnce({
-      data: { success: true, data: { deletedCampaignId: 'c1' } },
+      success: true,
+      data: { deletedCampaignId: 'c1' },
     });
     const deleted = await deleteCampaign('c1');
     expect(deleted).toEqual({ deletedCampaignId: 'c1' });

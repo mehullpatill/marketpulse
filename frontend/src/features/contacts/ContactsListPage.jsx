@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
 import { listCompanies } from '../../services/companiesApi.js';
 import { createContact, listContacts } from '../../services/contactsApi.js';
 import { ContactFormModal } from './ContactFormModal.jsx';
-import { canWriteContacts, formatContactName } from './contactUtils.js';
+import {
+  buildContactListQuery,
+  canWriteContacts,
+  CONTACT_SORT_OPTIONS,
+  formatContactName,
+} from './contactUtils.js';
 
 export function ContactsListPage() {
   const { user } = useAuth();
@@ -14,12 +20,17 @@ export function ContactsListPage() {
   const canWrite = canWriteContacts(user?.role);
 
   const urlCompanyId = searchParams.get('companyId') || '';
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [companyIdFilter, setCompanyIdFilter] = useState(urlCompanyId);
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
+
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery: debouncedSearch,
+    clearSearch,
+  } = useDebouncedSearch(350, () => setPage(1));
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -55,15 +66,15 @@ export function ContactsListPage() {
     setLoading(true);
     setErrorMessage('');
     try {
-      const result = await listContacts({
+      const query = buildContactListQuery({
         page,
         pageSize: 20,
         sortBy,
         sortOrder,
-        q: debouncedSearch.trim(),
-        companyId: companyIdFilter || undefined,
+        q: debouncedSearch,
+        companyId: companyIdFilter,
       });
-      return result;
+      return await listContacts(query);
     } finally {
       setLoading(false);
     }
@@ -110,6 +121,20 @@ export function ContactsListPage() {
     });
   }
 
+  function handleResetFilters() {
+    clearSearch();
+    setSortBy('createdAt');
+    setSortOrder('desc');
+    handleCompanyFilterChange('');
+  }
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() ||
+      companyIdFilter ||
+      sortBy !== 'createdAt' ||
+      sortOrder !== 'desc'
+  );
+
   async function handleCreate(payload) {
     await createContact(payload);
     setShowCreateModal(false);
@@ -138,56 +163,59 @@ export function ContactsListPage() {
         )}
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
-        <div>
-          <label htmlFor="contact-search" className="sr-only">
-            Search contacts
-          </label>
-          <input
-            id="contact-search"
-            type="search"
-            value={searchInput}
+      <ListToolbar
+        toolbarLabel="Contact filters"
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-2.5">
+          <div className="col-span-2 sm:col-span-1">
+            <label htmlFor="contact-search" className="sr-only">
+              Search contacts
+            </label>
+            <input
+              id="contact-search"
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search name, email, or job title..."
+              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by company"
+            value={companyIdFilter}
+            onChange={(e) => handleCompanyFilterChange(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="">All accessible companies</option>
+            {companies.map((company) => (
+              <option key={company.id} value={company.id}>
+                {company.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Sort contacts by"
+            value={`${sortBy}:${sortOrder}`}
             onChange={(e) => {
+              const [field, order] = e.target.value.split(':');
               setPage(1);
-              setSearchInput(e.target.value);
+              setSortBy(field);
+              setSortOrder(order);
             }}
-            placeholder="Search name, email, or job title..."
-            className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-          />
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            {CONTACT_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
-
-        <select
-          aria-label="Filter by company"
-          value={companyIdFilter}
-          onChange={(e) => handleCompanyFilterChange(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="">All accessible companies</option>
-          {companies.map((company) => (
-            <option key={company.id} value={company.id}>
-              {company.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Sort contacts by"
-          value={`${sortBy}:${sortOrder}`}
-          onChange={(e) => {
-            const [field, order] = e.target.value.split(':');
-            setPage(1);
-            setSortBy(field);
-            setSortOrder(order);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
-          <option value="createdAt:desc">Newest</option>
-          <option value="updatedAt:desc">Recently updated</option>
-          <option value="firstName:asc">First name (A–Z)</option>
-          <option value="lastName:asc">Last name (A–Z)</option>
-          <option value="email:asc">Email (A–Z)</option>
-        </select>
-      </div>
+      </ListToolbar>
 
       {errorMessage && (
         <div

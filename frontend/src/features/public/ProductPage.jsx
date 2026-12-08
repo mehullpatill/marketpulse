@@ -39,8 +39,8 @@ export function ProductPage() {
     eventType: 'product_page_visit',
     page: '/product',
     metadata: {
-      productId: 'marketpulse-platform',
-      productName: 'MarketPulse Platform',
+      productId: 'insyra-platform',
+      productName: 'Insyra Platform',
     },
   });
 
@@ -54,7 +54,7 @@ export function ProductPage() {
           Built for connected B2B revenue teams
         </h1>
         <p className="mt-3 max-w-3xl text-base text-slate-600">
-          MarketPulse connects public website engagement with internal CRM execution so sales and
+          Insyra connects public website engagement with internal CRM execution so sales and
           marketing teams work from the same account timeline.
         </p>
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useNotifications } from '../../hooks/useNotifications.js';
@@ -33,6 +34,7 @@ export function NotificationsPage() {
     setPage,
     setUnreadOnly,
     setTypeFilter,
+    resetFilters,
     refresh,
     markAsRead,
     markAllAsRead,
@@ -87,42 +89,48 @@ export function NotificationsPage() {
         </button>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
-        <div>
-          <label htmlFor="notif-unread-filter" className="block text-xs font-medium text-slate-600">
-            Read state
-          </label>
-          <select
-            id="notif-unread-filter"
-            value={unreadOnly}
-            onChange={(e) => setUnreadOnly(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-          >
-            <option value="">All notifications</option>
-            <option value="true">Unread only</option>
-            <option value="false">Read only</option>
-          </select>
-        </div>
+      <ListToolbar
+        toolbarLabel="Notification filters"
+        hasActiveFilters={Boolean(unreadOnly || typeFilter)}
+        onResetFilters={resetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:gap-2.5">
+          <div>
+            <label htmlFor="notif-unread-filter" className="block text-xs font-medium text-slate-600">
+              Read state
+            </label>
+            <select
+              id="notif-unread-filter"
+              value={unreadOnly}
+              onChange={(e) => setUnreadOnly(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            >
+              <option value="">All notifications</option>
+              <option value="true">Unread only</option>
+              <option value="false">Read only</option>
+            </select>
+          </div>
 
-        <div>
-          <label htmlFor="notif-type-filter" className="block text-xs font-medium text-slate-600">
-            Notification type
-          </label>
-          <select
-            id="notif-type-filter"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-          >
-            <option value="">All types</option>
-            {Object.entries(NOTIFICATION_TYPE_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <div>
+            <label htmlFor="notif-type-filter" className="block text-xs font-medium text-slate-600">
+              Notification type
+            </label>
+            <select
+              id="notif-type-filter"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            >
+              <option value="">All types</option>
+              {Object.entries(NOTIFICATION_TYPE_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
+      </ListToolbar>
 
       {(error || actionError) && (
         <div

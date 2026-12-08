@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { AccountSettingsModal } from '../features/auth/AccountSettingsModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -23,6 +23,12 @@ export function AppLayout() {
   const navItems = getNavItemsForRole(user?.role);
   const socketBadge = SOCKET_STATUS_STYLES[socketStatus] || SOCKET_STATUS_STYLES.disconnected;
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Insyra CRM';
+    }
+  }, []);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -40,7 +46,7 @@ export function AppLayout() {
           type="button"
           aria-label="Close navigation menu"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-20 bg-slate-900/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
         />
       )}
 
@@ -51,7 +57,7 @@ export function AppLayout() {
       >
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
           <span className="text-lg font-bold tracking-tight text-slate-900">
-            MarketPulse <span className="text-indigo-600">CRM</span>
+            Insyra <span className="text-indigo-600">CRM</span>
           </span>
           <button
             type="button"
@@ -129,7 +135,7 @@ export function AppLayout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -138,7 +144,7 @@ export function AppLayout() {
           >
             Menu
           </button>
-          <span className="text-base font-bold text-slate-900">MarketPulse CRM</span>
+          <span className="text-base font-bold text-slate-900">Insyra CRM</span>
           <span className="text-xs font-medium text-slate-500">{user?.role}</span>
         </header>
 

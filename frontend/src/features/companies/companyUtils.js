@@ -27,7 +27,20 @@ export const COMPANY_ACCOUNT_STATUSES = Object.freeze([
   'Inactive',
 ]);
 
+export const COMPANY_SIZES = Object.freeze(['Small', 'Medium', 'Large']);
+
 export const INTENT_TIERS = Object.freeze(['Low', 'Medium', 'High']);
+
+export const COMPANY_SORT_OPTIONS = Object.freeze([
+  { value: 'updatedAt:desc', label: 'Recently updated' },
+  { value: 'intentScore:desc', label: 'Highest intent' },
+  { value: 'intentScore:asc', label: 'Lowest intent' },
+  { value: 'name:asc', label: 'Name (A–Z)' },
+  { value: 'name:desc', label: 'Name (Z–A)' },
+  { value: 'annualRevenue:desc', label: 'Highest revenue' },
+  { value: 'createdAt:desc', label: 'Newest' },
+  { value: 'createdAt:asc', label: 'Oldest' },
+]);
 
 export function canWriteCompanies(role) {
   return (
@@ -47,6 +60,46 @@ export function canAssignCompanyOwner(role) {
 
 export function canViewArchivedCompanies(role) {
   return role === ROLES.ADMIN || role === ROLES.SALES_MANAGER;
+}
+
+export function canFilterCompanyOwnership(role) {
+  return (
+    role === ROLES.ADMIN ||
+    role === ROLES.SALES_MANAGER ||
+    role === ROLES.MARKETING_MANAGER
+  );
+}
+
+/**
+ * Build role-safe query params for GET /api/companies.
+ */
+export function buildCompanyListQuery(filters = {}, role = '') {
+  const allowOwnership = canFilterCompanyOwnership(role);
+  const allowArchived = canViewArchivedCompanies(role);
+  const query = {
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? 20,
+    sortBy: filters.sortBy || 'updatedAt',
+    sortOrder: filters.sortOrder || 'desc',
+  };
+
+  if (filters.q && String(filters.q).trim()) {
+    query.q = String(filters.q).trim();
+  }
+  if (filters.industry) query.industry = filters.industry;
+  if (filters.companySize) query.companySize = filters.companySize;
+  if (filters.accountStatus) query.accountStatus = filters.accountStatus;
+  if (filters.intentTier) query.intentTier = filters.intentTier;
+  if (allowArchived && filters.archivedOnly) {
+    query.archived = 'true';
+  }
+  if (allowOwnership && filters.unassigned) {
+    query.unassigned = filters.unassigned;
+  }
+  if (allowOwnership && filters.unassigned !== 'true' && filters.ownerId) {
+    query.ownerId = filters.ownerId;
+  }
+  return query;
 }
 
 export function formatInrAmount(amount) {

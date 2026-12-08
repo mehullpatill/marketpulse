@@ -1,7 +1,7 @@
-# MarketPulse
+# Insyra
 
 ## Project overview
-MarketPulse is a single-application MERN B2B sales and marketing intelligence platform. One React frontend serves both unauthenticated public pages (`/`, `/product`, `/pricing`, `/brochure`, `/contact`, `/login`, `/register`) and authenticated role-scoped CRM workflows (`/app/*`), backed by a single Express/Socket.IO API and MongoDB.
+Insyra is a single-application MERN B2B sales and marketing intelligence platform. One React frontend serves both unauthenticated public pages (`/`, `/product`, `/pricing`, `/brochure`, `/contact`, `/login`, `/register`) and authenticated role-scoped CRM workflows (`/app/*`), backed by a single Express/Socket.IO API and MongoDB.
 
 ## Modules and features
 - **Public pages and visitor tracking (`/`, `/product`, `/pricing`, `/brochure`, `/contact`):** unauthenticated visitor activity capture (`homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, once-per-returning-session `repeat_visit`) via `POST /api/public/tracking/events` (`credentials: 'omit'`, `Idempotency-Key`) and enquiry identification via `POST /api/public/tracking/identify` with domain-based Company/Contact/Lead association.

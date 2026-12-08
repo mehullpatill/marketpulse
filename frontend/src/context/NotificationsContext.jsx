@@ -84,9 +84,21 @@ export function NotificationsProvider({ children }) {
     refresh();
   }, [refresh]);
 
-  useEffect(() => {
+  const updateUnreadOnly = useCallback((nextValue) => {
     setPage(1);
-  }, [unreadOnly, typeFilter]);
+    setUnreadOnly(nextValue);
+  }, []);
+
+  const updateTypeFilter = useCallback((nextValue) => {
+    setPage(1);
+    setTypeFilter(nextValue);
+  }, []);
+
+  const resetFilters = useCallback(() => {
+    setPage(1);
+    setUnreadOnly('');
+    setTypeFilter('');
+  }, []);
 
   useEffect(() => {
     if (!isActiveUser) return undefined;
@@ -145,8 +157,9 @@ export function NotificationsProvider({ children }) {
         unreadOnly,
         typeFilter,
         setPage,
-        setUnreadOnly,
-        setTypeFilter,
+        setUnreadOnly: updateUnreadOnly,
+        setTypeFilter: updateTypeFilter,
+        resetFilters,
         refresh,
         markAsRead,
         markAllAsRead,

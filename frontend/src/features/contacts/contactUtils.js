@@ -2,6 +2,36 @@ import { ROLES } from '../../utils/navigation.js';
 
 const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export const CONTACT_SORT_OPTIONS = Object.freeze([
+  { value: 'createdAt:desc', label: 'Newest' },
+  { value: 'createdAt:asc', label: 'Oldest' },
+  { value: 'updatedAt:desc', label: 'Recently updated' },
+  { value: 'firstName:asc', label: 'First name (A–Z)' },
+  { value: 'firstName:desc', label: 'First name (Z–A)' },
+  { value: 'lastName:asc', label: 'Last name (A–Z)' },
+  { value: 'lastName:desc', label: 'Last name (Z–A)' },
+  { value: 'email:asc', label: 'Email (A–Z)' },
+]);
+
+/**
+ * Build query params for GET /api/contacts.
+ */
+export function buildContactListQuery(filters = {}) {
+  const query = {
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? 20,
+    sortBy: filters.sortBy || 'createdAt',
+    sortOrder: filters.sortOrder || 'desc',
+  };
+  if (filters.q && String(filters.q).trim()) {
+    query.q = String(filters.q).trim();
+  }
+  if (filters.companyId) {
+    query.companyId = filters.companyId;
+  }
+  return query;
+}
+
 export function canWriteContacts(role) {
   return (
     role === ROLES.ADMIN ||

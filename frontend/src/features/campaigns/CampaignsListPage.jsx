@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
 import { listCampaigns } from '../../services/campaignsApi.js';
 import { CampaignFormModal } from './CampaignFormModal.jsx';
 import {
@@ -19,14 +20,19 @@ export function CampaignsListPage() {
   const { user } = useAuth();
   const canManage = canManageCampaigns(user?.role);
 
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedQuery = useDebouncedValue(searchInput, 300);
-
   const [statusFilter, setStatusFilter] = useState('');
   const [targetMetricFilter, setTargetMetricFilter] = useState('');
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
+
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery,
+    clearSearch,
+  } = useDebouncedSearch(300, () => setPage(1));
+  const requestSeqRef = useRef(0);
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -35,6 +41,7 @@ export function CampaignsListPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const fetchCampaigns = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError('');
     try {
@@ -50,12 +57,16 @@ export function CampaignsListPage() {
         params.targetMetric = targetMetricFilter;
       }
       const payload = await listCampaigns(params, user?.role);
+      if (reqId !== requestSeqRef.current) return;
       setItems(payload.data?.items || []);
       setPagination(payload.meta?.pagination || null);
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err?.message || 'Failed to load campaigns.');
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     page,
@@ -72,9 +83,89 @@ export function CampaignsListPage() {
     fetchCampaigns();
   }, [fetchCampaigns]);
 
-  useEffect(() => {
+  function resetPageAndSet(setter) {
+    return (value) => {
+      setPage(1);
+      setter(value);
+    };
+  }
+
+  function handleResetFilters() {
+    clearSearch();
+    setStatusFilter('');
+    setTargetMetricFilter('');
+    setSortBy('createdAt');
+    setSortOrder('desc');
     setPage(1);
-  }, [debouncedQuery, statusFilter, targetMetricFilter, sortBy, sortOrder]);
+  }
+
+  const secondaryActiveCount = [
+    canManage ? targetMetricFilter : '',
+    sortBy !== 'createdAt' ? sortBy : '',
+    sortOrder !== 'desc' ? sortOrder : '',
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() || statusFilter || secondaryActiveCount > 0
+  );
+
+  const secondaryFilters = (
+    <div className={`grid gap-2.5 sm:grid-cols-2 ${canManage ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+      {canManage && (
+        <div>
+          <label htmlFor="campaigns-metric" className="sr-only">
+            Filter by target metric
+          </label>
+          <select
+            id="campaigns-metric"
+            value={targetMetricFilter}
+            onChange={(e) => resetPageAndSet(setTargetMetricFilter)(e.target.value)}
+            className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="">All target metrics</option>
+            {CAMPAIGN_TARGET_METRICS.map((metric) => (
+              <option key={metric} value={metric}>
+                {formatTargetMetricLabel(metric)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="campaigns-sortBy" className="sr-only">
+          Sort by
+        </label>
+        <select
+          id="campaigns-sortBy"
+          value={sortBy}
+          onChange={(e) => resetPageAndSet(setSortBy)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          {CAMPAIGN_SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              Sort: {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="campaigns-sortOrder" className="sr-only">
+          Sort direction
+        </label>
+        <select
+          id="campaigns-sortOrder"
+          value={sortOrder}
+          onChange={(e) => resetPageAndSet(setSortOrder)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="desc">Descending</option>
+          <option value="asc">Ascending</option>
+        </select>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -101,13 +192,15 @@ export function CampaignsListPage() {
         )}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div
-          className={`grid gap-3 ${
-            canManage ? 'sm:grid-cols-2 lg:grid-cols-5' : 'sm:grid-cols-2 lg:grid-cols-4'
-          }`}
-        >
-          <div>
+      <ListToolbar
+        toolbarLabel="Campaign filters"
+        secondaryFilters={secondaryFilters}
+        secondaryActiveCount={secondaryActiveCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-2.5">
+          <div className="col-span-2">
             <label htmlFor="campaigns-search" className="sr-only">
               Search campaigns
             </label>
@@ -128,7 +221,7 @@ export function CampaignsListPage() {
             <select
               id="campaigns-status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => resetPageAndSet(setStatusFilter)(e.target.value)}
               className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             >
               <option value="">All statuses</option>
@@ -139,62 +232,8 @@ export function CampaignsListPage() {
               ))}
             </select>
           </div>
-
-          {canManage && (
-            <div>
-              <label htmlFor="campaigns-metric" className="sr-only">
-                Filter by target metric
-              </label>
-              <select
-                id="campaigns-metric"
-                value={targetMetricFilter}
-                onChange={(e) => setTargetMetricFilter(e.target.value)}
-                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-              >
-                <option value="">All target metrics</option>
-                {CAMPAIGN_TARGET_METRICS.map((metric) => (
-                  <option key={metric} value={metric}>
-                    {formatTargetMetricLabel(metric)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="campaigns-sortBy" className="sr-only">
-              Sort by
-            </label>
-            <select
-              id="campaigns-sortBy"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              {CAMPAIGN_SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  Sort: {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="campaigns-sortOrder" className="sr-only">
-              Sort direction
-            </label>
-            <select
-              id="campaigns-sortOrder"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </div>
         </div>
-      </div>
+      </ListToolbar>
 
       {error && (
         <div

@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { trackPublicEvent, trackReturningSessionIfNeeded } from '../../services/trackingClient.js';
 
 const BROCHURE_CONTENT = [
-  'MarketPulse — B2B Sales & Marketing Intelligence Platform',
-  '==========================================================',
+  'Insyra — B2B Sales & Marketing Intelligence Platform',
+  '=====================================================',
   '',
   'Overview:',
-  'MarketPulse connects company and contact management, lead pipelines,',
+  'Insyra connects company and contact management, lead pipelines,',
   'public visitor intent tracking, campaign attribution, follow-up tasks,',
   'and role-scoped analytics in a single unified platform.',
   '',
@@ -33,8 +33,8 @@ export function BrochurePage() {
       eventType: 'brochure_download',
       page: '/brochure',
       metadata: {
-        brochureId: 'marketpulse-overview-v1',
-        brochureTitle: 'MarketPulse Platform Overview',
+        brochureId: 'insyra-overview-v1',
+        brochureTitle: 'Insyra Platform Overview',
       },
     });
 
@@ -43,7 +43,7 @@ export function BrochurePage() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = 'marketpulse-platform-overview.txt';
+      anchor.download = 'insyra-platform-overview.txt';
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
@@ -60,7 +60,7 @@ export function BrochurePage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Brochure</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-          MarketPulse Platform Overview
+          Insyra Platform Overview
         </h1>
         <p className="mt-3 text-base text-slate-600">
           Download our concise platform overview covering account management, visitor intent
@@ -95,7 +95,7 @@ export function BrochurePage() {
               role="status"
               className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800"
             >
-              Your MarketPulse overview brochure download has started.
+              Your Insyra overview brochure download has started.
             </p>
           )}
         </div>

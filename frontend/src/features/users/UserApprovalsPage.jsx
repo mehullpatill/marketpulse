@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ListToolbar } from '../../components/ListToolbar.jsx';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
+import { useDebouncedSearch } from '../../hooks/useDebouncedValue.js';
 import {
   approveUser,
   changeUserRole,
@@ -34,14 +35,20 @@ import {
 
 export function UserApprovalsPage() {
   const { user: currentUser, refreshSession } = useAuth();
-  const [searchInput, setSearchInput] = useState('');
-  const debouncedQuery = useDebouncedValue(searchInput, 300);
 
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
+
+  const {
+    searchInput,
+    setSearchInput,
+    debouncedQuery,
+    clearSearch,
+  } = useDebouncedSearch(300, () => setPage(1));
+  const requestSeqRef = useRef(0);
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -104,6 +111,7 @@ export function UserApprovalsPage() {
   );
 
   const fetchUsersAndManagers = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError('');
     try {
@@ -120,14 +128,18 @@ export function UserApprovalsPage() {
         listActiveSalesManagers(),
         listActiveUsers(),
       ]);
+      if (reqId !== requestSeqRef.current) return;
       setItems(usersRes.items || []);
       setPagination(usersRes.pagination || null);
       setManagers(activeManagers || []);
       setActiveUsers(allActive || []);
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err?.message || 'Failed to load users.');
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [page, sortBy, sortOrder, debouncedQuery, roleFilter, statusFilter]);
 
@@ -135,9 +147,21 @@ export function UserApprovalsPage() {
     fetchUsersAndManagers();
   }, [fetchUsersAndManagers]);
 
-  useEffect(() => {
+  function resetPageAndSet(setter) {
+    return (value) => {
+      setPage(1);
+      setter(value);
+    };
+  }
+
+  function handleResetFilters() {
+    clearSearch();
+    setRoleFilter('');
+    setStatusFilter('');
+    setSortBy('createdAt');
+    setSortOrder('desc');
     setPage(1);
-  }, [debouncedQuery, roleFilter, statusFilter, sortBy, sortOrder]);
+  }
 
   function openApproveModal(targetUser) {
     setApproveTarget(targetUser);
@@ -371,6 +395,72 @@ export function UserApprovalsPage() {
     }
   }
 
+  const secondaryActiveCount = [
+    roleFilter,
+    sortBy !== 'createdAt' ? sortBy : '',
+    sortOrder !== 'desc' ? sortOrder : '',
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() || statusFilter || secondaryActiveCount > 0
+  );
+
+  const secondaryFilters = (
+    <div className="grid gap-2.5 sm:grid-cols-3">
+      <div>
+        <label htmlFor="users-role" className="sr-only">
+          Filter by role
+        </label>
+        <select
+          id="users-role"
+          value={roleFilter}
+          onChange={(e) => resetPageAndSet(setRoleFilter)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="">All roles</option>
+          {USER_ROLES.map((role) => (
+            <option key={role} value={role}>
+              {role}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="users-sortBy" className="sr-only">
+          Sort by
+        </label>
+        <select
+          id="users-sortBy"
+          value={sortBy}
+          onChange={(e) => resetPageAndSet(setSortBy)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          {USER_SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              Sort: {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="users-sortOrder" className="sr-only">
+          Sort direction
+        </label>
+        <select
+          id="users-sortOrder"
+          value={sortOrder}
+          onChange={(e) => resetPageAndSet(setSortOrder)(e.target.value)}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="desc">Descending</option>
+          <option value="asc">Ascending</option>
+        </select>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -383,9 +473,15 @@ export function UserApprovalsPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
+      <ListToolbar
+        toolbarLabel="User filters"
+        secondaryFilters={secondaryFilters}
+        secondaryActiveCount={secondaryActiveCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      >
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-2.5">
+          <div className="col-span-2">
             <label htmlFor="users-search" className="sr-only">
               Search users
             </label>
@@ -400,32 +496,13 @@ export function UserApprovalsPage() {
           </div>
 
           <div>
-            <label htmlFor="users-role" className="sr-only">
-              Filter by role
-            </label>
-            <select
-              id="users-role"
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="">All roles</option>
-              {USER_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
             <label htmlFor="users-status" className="sr-only">
               Filter by status
             </label>
             <select
               id="users-status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => resetPageAndSet(setStatusFilter)(e.target.value)}
               className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             >
               <option value="">All statuses</option>
@@ -436,41 +513,8 @@ export function UserApprovalsPage() {
               ))}
             </select>
           </div>
-
-          <div>
-            <label htmlFor="users-sortBy" className="sr-only">
-              Sort by
-            </label>
-            <select
-              id="users-sortBy"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              {USER_SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  Sort: {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="users-sortOrder" className="sr-only">
-              Sort order
-            </label>
-            <select
-              id="users-sortOrder"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="desc">Newest first</option>
-              <option value="asc">Oldest / A–Z</option>
-            </select>
-          </div>
         </div>
-      </div>
+      </ListToolbar>
 
       {successMessage && (
         <div
