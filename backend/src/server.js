@@ -3,10 +3,12 @@ import { pathToFileURL } from 'node:url';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { loadEnv } from './config/env.js';
+import { startScheduler } from './jobs/scheduler.js';
 import { createSocketServer } from './sockets/index.js';
 
 let activeHttpServer = null;
 let activeSocketService = null;
+let activeScheduler = null;
 let shuttingDown = false;
 
 /**
@@ -38,7 +40,16 @@ export async function startServer(options = {}) {
 
   activeSocketService = socketService;
 
-  return { config, app, httpServer, socketService };
+  const shouldStartScheduler = options.startScheduler ?? config.NODE_ENV !== 'test';
+  if (shouldStartScheduler) {
+    activeScheduler = startScheduler({
+      config,
+      socketService,
+      runCatchUp: options.runCatchUp ?? true,
+    });
+  }
+
+  return { config, app, httpServer, socketService, scheduler: activeScheduler };
 }
 
 /**
@@ -50,6 +61,10 @@ export async function stopServer() {
   }
   shuttingDown = true;
   try {
+    if (activeScheduler) {
+      await activeScheduler.stop();
+      activeScheduler = null;
+    }
     if (activeSocketService) {
       await activeSocketService.close();
       activeSocketService = null;
