@@ -43,14 +43,63 @@ function createHandshakeError(code, message) {
 }
 
 function isAllowedCrmOrigin(rawOrigin, expectedOrigin) {
-  if (!rawOrigin) {
-    return true;
+  if (typeof rawOrigin !== 'string' || rawOrigin.trim().length === 0) {
+    return false;
   }
   try {
-    return new URL(rawOrigin).origin === expectedOrigin;
+    return new URL(rawOrigin.trim()).origin === expectedOrigin;
   } catch {
     return false;
   }
+}
+
+function extractTransportFromRequest(req) {
+  try {
+    const parsed = new URL(req?.url || '/', 'http://localhost');
+    return parsed.searchParams.get('transport');
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedSameOriginPollingWithoutOrigin(headers, transport, expectedCrmUrl) {
+  if (transport !== 'polling') {
+    return false;
+  }
+
+  if (String(headers?.upgrade || '').toLowerCase() === 'websocket') {
+    return false;
+  }
+
+  const secFetchSite = String(headers?.['sec-fetch-site'] || '')
+    .trim()
+    .toLowerCase();
+  if (secFetchSite !== 'same-origin') {
+    return false;
+  }
+
+  const host = String(headers?.host || '')
+    .trim()
+    .toLowerCase();
+  if (!host || host !== expectedCrmUrl.host.toLowerCase()) {
+    return false;
+  }
+
+  if (headers?.referer !== undefined) {
+    if (!isAllowedCrmOrigin(headers.referer, expectedCrmUrl.origin)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isAllowedSocketHandshake({ headers = {}, transport = null }, expectedCrmUrl) {
+  if (Object.hasOwn(headers, 'origin') && headers.origin !== undefined) {
+    return isAllowedCrmOrigin(headers.origin, expectedCrmUrl.origin);
+  }
+
+  return isAllowedSameOriginPollingWithoutOrigin(headers, transport, expectedCrmUrl);
 }
 
 /**
@@ -58,13 +107,15 @@ function isAllowedCrmOrigin(rawOrigin, expectedOrigin) {
  * strict `user:<userId>` room isolation, and post-commit notification emission helpers.
  */
 export function createSocketServer(httpServer, config) {
-  const expectedCrmOrigin = new URL(config.CRM_ORIGIN).origin;
+  const expectedCrmUrl = new URL(config.CRM_ORIGIN);
+  const expectedCrmOrigin = expectedCrmUrl.origin;
 
   const io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
-        if (!origin) {
-          return callback(null, true);
+        if (origin === undefined) {
+          // Defer missing-Origin policy (polling-only + same-origin metadata) to allowRequest / io.use.
+          return callback(null, false);
         }
         if (isAllowedCrmOrigin(origin, expectedCrmOrigin)) {
           return callback(null, true);
@@ -74,8 +125,13 @@ export function createSocketServer(httpServer, config) {
       credentials: true,
     },
     allowRequest(req, callback) {
-      const origin = req.headers.origin;
-      if (!isAllowedCrmOrigin(origin, expectedCrmOrigin)) {
+      const transport = extractTransportFromRequest(req);
+      if (
+        !isAllowedSocketHandshake(
+          { headers: req.headers, transport },
+          expectedCrmUrl
+        )
+      ) {
         return callback('Origin not allowed', false);
       }
       return callback(null, true);
@@ -84,8 +140,15 @@ export function createSocketServer(httpServer, config) {
 
   io.use(async (socket, next) => {
     try {
-      const origin = socket.handshake.headers.origin;
-      if (!isAllowedCrmOrigin(origin, expectedCrmOrigin)) {
+      const transport =
+        socket.conn?.transport?.name ||
+        extractTransportFromRequest(socket.request);
+      if (
+        !isAllowedSocketHandshake(
+          { headers: socket.handshake.headers, transport },
+          expectedCrmUrl
+        )
+      ) {
         return next(
           createHandshakeError(ERROR_CODES.CSRF_ORIGIN_REJECTED, 'Origin not allowed.')
         );

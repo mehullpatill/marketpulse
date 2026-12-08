@@ -1,3 +1,4 @@
+import http from 'node:http';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -15,11 +16,38 @@ function splitEnginePackets(payloadText) {
   return payloadText.split('\x1e').filter(Boolean);
 }
 
-async function openSocketPollingSession({ port, cookie = '', origin = CRM_ORIGIN }) {
+function rawHttpRequest({ port, path, method = 'GET', headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port, path, method, headers },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      }
+    );
+    req.on('upgrade', (_res, socket) => {
+      socket.destroy();
+      resolve({ status: 101, upgraded: true, body: '' });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function openSocketPollingSession(options) {
+  const { port, cookie = '' } = options;
+  const origin = Object.hasOwn(options, 'origin') ? options.origin : CRM_ORIGIN;
   const baseUrl = `http://127.0.0.1:${port}/socket.io/?EIO=4&transport=polling`;
   const headers = {};
   if (cookie) headers.Cookie = cookie;
-  if (origin !== undefined) headers.Origin = origin;
+  if (origin !== undefined && origin !== null) headers.Origin = origin;
+  if (options.extraHeaders) {
+    Object.assign(headers, options.extraHeaders);
+  }
 
   const openRes = await fetch(baseUrl, { method: 'GET', headers });
   const openText = await openRes.text();
@@ -137,14 +165,110 @@ describe('TASK-015 Socket.IO authentication, room isolation, and disconnect inte
       expiresIn: '1h',
     });
 
-    // Disallowed Origin rejected at Engine.IO allowRequest
-    const badOrigin = await openSocketPollingSession({
+    // Empty, whitespace-only, malformed, and foreign Origins rejected at Engine.IO allowRequest
+    for (const invalidOrigin of [
+      '',
+      '   ',
+      'not-a-valid-origin',
+      'https://evil.example.com',
+    ]) {
+      const badOrigin = await openSocketPollingSession({
+        port,
+        cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+        origin: invalidOrigin,
+      });
+      expect(badOrigin.ok).toBe(false);
+      expect(badOrigin.status).toBe(400);
+    }
+
+    // Missing Origin + missing/invalid same-origin metadata rejected (400)
+    const missingMeta = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=polling',
+      headers: {
+        Host: 'localhost:5173',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(missingMeta.status).toBe(403);
+
+    const wrongHost = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=polling',
+      headers: {
+        Host: 'evil.example.com',
+        'Sec-Fetch-Site': 'same-origin',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(wrongHost.status).toBe(403);
+
+    // Missing Origin + cross-site Fetch Metadata rejected (400)
+    const crossSitePolling = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=polling',
+      headers: {
+        Host: 'localhost:5173',
+        'Sec-Fetch-Site': 'cross-site',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(crossSitePolling.status).toBe(403);
+
+    // Missing Origin + WebSocket upgrade rejected even with same-origin metadata (400)
+    const wsWithoutOrigin = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=websocket',
+      headers: {
+        Host: 'localhost:5173',
+        'Sec-Fetch-Site': 'same-origin',
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        'Sec-WebSocket-Version': '13',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(wsWithoutOrigin.status).toBe(400);
+
+    // Missing Origin + legitimate same-origin browser polling metadata connects (200)
+    const sameOriginPolling = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=polling',
+      headers: {
+        Host: 'localhost:5173',
+        'Sec-Fetch-Site': 'same-origin',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(sameOriginPolling.status).toBe(200);
+    expect(sameOriginPolling.body).toMatch(/^0\{/);
+
+    // Exact configured CRM Origin + valid cookie: WebSocket connects (101)
+    const wsWithOrigin = await rawHttpRequest({
+      port,
+      path: '/socket.io/?EIO=4&transport=websocket',
+      headers: {
+        Host: 'localhost:5173',
+        Origin: CRM_ORIGIN,
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        'Sec-WebSocket-Version': '13',
+        Cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
+      },
+    });
+    expect(wsWithOrigin.status).toBe(101);
+    expect(wsWithOrigin.upgraded).toBe(true);
+
+    // Exact configured CRM Origin + valid cookie: polling connects
+    const validOriginSession = await openSocketPollingSession({
       port,
       cookie: `${AUTH_COOKIE_NAME}=${activeToken}`,
-      origin: 'https://evil.example.com',
+      origin: CRM_ORIGIN,
     });
-    expect(badOrigin.ok).toBe(false);
-    expect(badOrigin.status).toBe(400);
+    expect(validOriginSession.ok).toBe(true);
+    expect(validOriginSession.ackPackets[0]).toMatch(/^40/);
 
     // Missing cookie -> Socket.IO CONNECT_ERROR (44...)
     const missingCookie = await openSocketPollingSession({ port });
