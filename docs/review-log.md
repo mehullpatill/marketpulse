@@ -146,7 +146,7 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 
 ## Backend TASK-012 — Tasks CRUD and derived Overdue status
 
-- **Date / commit:** 8 Dec 2026; accepted, uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `22be49b` (combined with TASK-014); not pushed.
 - **Independent tests:** Node v22.23.3; `cd backend && npm test` — 23 test files, 109 tests passed, 0 failed, 0 skipped; exit code 0. `git diff --check -- backend/` passed.
 - **Files created:** `backend/src/models/Task.js`, `backend/src/validators/taskValidators.js`, `backend/src/services/taskService.js`, `backend/src/controllers/taskController.js`, `backend/src/routes/taskRoutes.js`, `backend/tests/unit/tasks.test.js`, `backend/tests/integration/tasks.test.js`. **Modified:** `backend/src/app.js` to mount the authenticated task router and wire the optional task clock provider. No dependencies added.
 - **Implementation reviewed:** Five B7 endpoints (list, create, detail, update, delete); persisted statuses restricted to Pending/In Progress/Completed; Overdue derived at read time in APP_TIMEZONE; archived-company Tasks hidden; same-company Lead validation; Admin/Sales Manager/Sales Representative authorization and assignment rules; completedAt set on completion and cleared on reopening; strict request validation and documented indexes.
@@ -154,7 +154,7 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - **Independent review / acceptance:** Inspected the corrected validateTaskLead() branch. Re-ran the full backend suite after the final fix: 23 files / 109 tests passed. Accepted 8 Dec 2026.
 - **Date handling:** Date-only dueAt inputs resolve to the end of that calendar day in APP_TIMEZONE; overdue comparison is by APP_TIMEZONE calendar date. No contract conflict identified in the reviewed B7 behavior.
 - **Known limitations:** No live MongoDB Atlas verification. Scheduled task reminders/notification jobs are intentionally outside TASK-012 and remain for TASK-016. Frontend TASK-005 live Playwright integration verification was completed separately (see following entry).
-- **Working tree:** TASK-012 files and app.js change are uncommitted. Other pre-existing uncommitted Frontend TASK-004/TASK-005 and approved contract/auth document changes remain in the working tree; no commit or push was performed for TASK-012.
+- **Commit reconciliation:** TASK-012 source and tests were committed with TASK-014 in `22be49b` after the combined backend suite passed; not pushed.
 
 
 ## Frontend TASK-005 — Live Playwright integration verification
@@ -169,13 +169,13 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 
 
 ## Backend TASK-014 — Role-Scoped Analytics (Accepted)
-- **Date / commit:** 8 Dec 2026; accepted, uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `22be49b` (combined with TASK-012); not pushed.
 - **Independent tests:** Node v22.23.3; `cd backend && npm test` — 25 test files, 119 tests passed, 0 failed, 0 skipped; exit code 0. Independent `git diff --check` exited 0.
 - **Files created:** `backend/src/validators/analyticsValidators.js`, `backend/src/services/analyticsService.js`, `backend/src/controllers/analyticsController.js`, `backend/src/routes/analyticsRoutes.js`, `backend/tests/unit/analytics.test.js`, `backend/tests/integration/analytics.test.js`. **Modified:** `backend/src/app.js`, `docs/api-contract.md` (B9 initially approved in v1.6; current contract v1.7 includes later TASK-006 clarification), `docs/project-status.md`, `docs/review-log.md`. No dependencies or frontend files changed for TASK-014.
 - **Review fix:** Replaced fixed 2-decimal arithmetic with exact arbitrary-scale `BigInt` parsing/alignment/formatting (`parseExactDecimal`, `addExactDecimals`, `formatExactDecimal`). Anchored standard/scientific-notation parsing rejects malformed and negative values. Independently inspected implementation and regression tests; exact 3-decimal aggregation, mixed/null currency buckets, scientific notation, and large Decimal128 values pass, including `1.234 + 2.345 = 3.579` and `9007199254740993.125 + 0.875 = 9007199254740994.000`.
 - **Contract:** B9 was approved in API contract v1.6 with formulas, currency aggregation rules, response fields, role visibility and date-filter semantics; the current approved contract is v1.7 after the later TASK-006 clarification.
 - **Review / acceptance:** Independently reran the complete backend suite and diff check; inspected decimal arithmetic, tests and B9 documentation. Accepted 8 Dec 2026.
-- **Known limitations:** No live MongoDB Atlas verification. TASK-014 remains uncommitted; no commit or push.
+- **Known limitations:** No live MongoDB Atlas verification. Commit `22be49b` is local and not pushed.
 
 
 ## Backend TASK-013 — Atomic Mark-as-Read (Accepted)
@@ -206,22 +206,22 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 
 
 ## Backend TASK-015 Independent Review — Accepted
-- **Date / commit:** 8 Dec 2026; uncommitted in working tree. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `4a29364`; not pushed.
 - **Independent verification:** Node v22.23.3; full backend suite passed: 25 test files / 120 tests, zero failures or skips. `git diff --check` clean.
 - **Code review:** Confirmed supplied Origins are normalized and must exactly match `CRM_ORIGIN`; missing Origin is permitted only for polling with `Sec-Fetch-Site: same-origin`, matching Host, and a matching Referer when supplied. Missing-Origin WebSocket upgrades and cross-site/missing-metadata polling are rejected. Cookie JWT, Active-user check, room isolation, and disconnect paths remain intact.
 - **Browser evidence reviewed:** Playwright Chromium report records a successful frontend Socket.IO client WebSocket connection and browser-generated same-origin polling requests without an Origin header, including successful polling POST and namespace acknowledgement. This addresses the Chrome behavior where same-origin fetch/XHR omit Origin.
-- **Verdict:** Accept TASK-015. No Atlas verification. Changes remain uncommitted; working tree contains unrelated pending work, so no commit was created.
+- **Verdict:** Accept TASK-015. No Atlas verification. Source and tests committed as `4a29364`; not pushed.
 
 
 ## Backend TASK-016 — Reminder Scheduler and Audience Reconciliation (Accepted)
-- **Date / commit:** 8 Dec 2026; uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `080ae66`; not pushed.
 - **Independent tests:** Node v22.23.3; `cd backend && npm test` — 27 test files, 126 tests passed, 0 failed, 0 skipped; exit code 0. `git diff --check` clean.
 - **Files created:** `backend/src/jobs/reminderJob.js`, `backend/src/jobs/audienceReconcileJob.js`, `backend/src/jobs/scheduler.js`, `backend/tests/unit/jobs.test.js`, `backend/tests/integration/jobs.test.js`. **Modified:** `backend/src/server.js`, `docs/architecture.md`, `docs/tasks/backend-implementation-plan.md`.
 - **Review:** Confirmed daily `0 9 * * *` reminders and `15 9 * * *` reconciliation run in `APP_TIMEZONE`; startup catch-up checks current-date reminder keys; eligibility uses calendar-date bounds `[today, today + 3 days]`, excludes Completed tasks and archived companies, and retains due-today tasks even after due time. Reminder persistence uses the existing idempotent notification helper and unique partial `dedupeKey` index; duplicate-key races do not emit duplicate socket events. Reconciliation repairs missing active membership and closes stale membership while retaining history. Scheduler is started/stopped with server lifecycle.
 - **Acceptance:** Independently inspected job, scheduler, notification persistence/index, audience service and tests; full suite passed. Accepted 8 Dec 2026. No Atlas verification.
 
 ## Backend TASK-019 — Contact Deletion (Accepted)
-- **Date / commit:** 8 Dec 2026; uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `758ed9c`; not pushed.
 - **Independent tests:** Node v22.23.3; `cd backend && npm test` — 27 test files, 126 tests passed, 0 failed, 0 skipped; exit code 0. `git diff --check` clean.
 - **Files modified:** `backend/src/validators/contactValidators.js`, `backend/src/services/contactService.js`, `backend/src/controllers/contactController.js`, `backend/src/routes/contactRoutes.js`, `backend/tests/unit/contact.test.js`, `backend/tests/integration/contacts.test.js`.
 - **Review:** Confirmed Admin/Sales Manager-only access, active-company visibility scope, strict optional replacement body, same-company replacement validation when Leads reference the Contact, reassignment of all referencing Leads, Activity.contactId cleanup, and Contact deletion within one transaction. Verified rollback coverage and route-level authorization tests.
@@ -229,7 +229,7 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 
 
 ## Backend TASK-018 — Integration, Index and Security Hardening (Accepted)
-- **Date / commit:** 8 Dec 2026; uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `e7fbded`; not pushed.
 - **Independent tests:** Node v22.23.3; `cd backend && npm test` — **28 test files, 128 tests passed, 0 failed, 0 skipped**, exit code 0. `git diff --check` clean.
 - **Files created:** `backend/src/scripts/syncIndexes.js`, `backend/tests/integration/hardening.test.js`. No dependency changes.
 - **Review:** Inspected the index script and hardening tests. `ensureAllModelIndexes()` calls Mongoose `createIndexes()` and verifies declared key specs and uniqueness without invoking destructive `syncIndexes()`. The replica-set test confirms an unrelated custom index is preserved and checks the critical partial unique indexes for Contact visitorId, active CampaignAccount membership and Notification dedupeKey. Reviewed the 12 AGENTS hard constraints against existing integration coverage and current unimplemented user-delete/company-purge routes. Security audit found no critical/high issue in the reviewed implementation; known JWT expiry configurability remains a tracked contract mismatch. `.env.example` placeholder and absence of `@google/genai` assertions passed.
@@ -243,28 +243,28 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - **Required fix:** Stabilize role/tab dependencies, explicitly restrict Representative Performance to Admin and Sales Manager, and provide component/browser-level verification. Backend B9 contract and dependencies were not to be changed.
 
 ## Frontend Analytics — Review Fix and Acceptance
-- **Date / commit:** 8 Dec 2026; uncommitted. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `3307aa4` (combined with Campaigns, Tasks and User Approvals); not pushed.
 - **Files changed:** `frontend/src/features/analytics/analyticsUtils.js` adds `canViewRepPerformance(role)`; `AnalyticsPage.jsx` memoizes `availableTabs` by `userRole`, uses `[activeTab, appliedRange, userRole]` for `fetchAnalytics`, and guards the table with `canViewRepPerformance(callerRole) && Array.isArray(repPerformance)`; `frontend/tests/unit/analytics.test.js` adds role assertions for all four roles. No backend, docs-at-implementation-time, or dependency changes were reported by Antigravity.
 - **Independent verification:** Re-ran `cd frontend && npm test && npm run build`: 6 test files / 34 tests passed; Vite production build passed with 158 modules; non-fatal >500 kB chunk warning remains. `git diff --check` exited 0.
 - **Code review:** Inspected the revised component and utility. Memoized `availableTabs` remains stable for a given role; fetch effect dependencies now change only with active tab, applied date range, or role. Representative Performance is explicitly restricted to Admin and Sales Manager, including when an unexpected payload includes `repPerformance` for a Sales Representative.
 - **Browser evidence reviewed:** Antigravity reports Playwright 1.61.1 / headless Chromium verification against the production preview with intercepted API routes. Admin: one initial Sales request, one Marketing request on tab switch, one request for a valid date range, zero requests for reversed dates. Sales Manager: both tabs and Representative Performance. Sales Representative: Sales only and no Representative Performance despite a populated payload. Marketing Manager: Marketing only. The report says the invalid range error rendered and triggered no API request. Temporary preview and artifacts were cleaned. Assistant reviewed the detailed report but did not independently replay the browser session.
-- **Verdict:** Accept Frontend Analytics. No live backend or Atlas verification was performed; the browser verification used intercepted API responses. No commit or push.
+- **Verdict:** Accept Frontend Analytics. No live backend or Atlas verification was performed; the browser verification used intercepted API responses. Committed locally as `3307aa4`; not pushed.
 
 ## Frontend User Approvals — Admin User Management (Accepted)
-- **Date / commit:** 8 Dec 2026; uncommitted in shared working tree. No commit or push.
+- **Date / commit:** 8 Dec 2026; local commit `3307aa4` (combined with Campaigns, Tasks and Analytics); not pushed.
 - **Files created:** `frontend/src/services/usersApi.js`, `frontend/src/features/users/userUtils.js`, `frontend/src/features/users/UserApprovalsPage.jsx`, `frontend/tests/unit/users.test.js`. **Modified:** `frontend/src/app/routes.jsx`, `frontend/src/utils/navigation.js`, `frontend/tests/unit/companiesAndContacts.test.js`. No backend, API contract, schema, dependency or documentation changes were made as part of the implementation report.
 - **Implementation reviewed:** Admin-only `/users` route; server-side list with search, role/status filters, sorting and pagination; Pending user approval/rejection; Active Sales Representative manager assignment; Active Sales Manager lookup; loading/error/success states and submission guards. Uses existing `GET /api/users`, `POST /api/users/:id/approve`, `POST /api/users/:id/reject`, and `PATCH /api/users/:id/manager` endpoints. No role-change, disable, delete or replacement workflow was added.
 - **Independent verification:** Inspected API client, utility functions, page, route guard, navigation and tests. Re-ran `cd frontend && npm test && npm run build`: 7 test files / 39 tests passed; Vite production build passed with 161 modules; non-fatal >500 kB chunk warning remains. `git diff --check` exited 0.
 - **Browser evidence reviewed:** Antigravity reports Playwright Chromium verification against Vite preview with intercepted `/api/**` responses. Sales Manager was denied access; Admin approved a Pending user as Marketing Manager with `{ role }` and no `managerId`, rejected a Pending user with `{}`, and changed an Active Sales Representative's manager with `{ managerId }`; refresh behavior was observed. The browser run was reviewed but not independently replayed and did not exercise the live backend.
 - **Known limitation:** Active Sales Manager lookup is capped at 100 results (`pageSize: 100`); manager labels outside that result set may fall back to displaying the manager ID. No live backend or Atlas verification.
-- **Verdict:** Accept Frontend User Approvals within the approved scope. No commit or push.
+- **Verdict:** Accept Frontend User Approvals within the approved scope. Committed locally as `3307aa4`; not pushed.
 
 
 ## Backend TASK-006 — User Role Change, Disablement and Deletion (Accepted)
-- **Date / commit:** 9 Dec 2026; accepted, uncommitted. No commit or push.
+- **Date / commit:** 9 Dec 2026; local commit `be7f181`; not pushed.
 - **Independent verification:** Node v22.23.3; full backend suite passed: **29 test files / 134 tests**, zero failures or skips. Focused user-admin/auth/Socket.IO suite passed: 4 files / 19 tests. User-admin integration suite passed in three consecutive independent runs (7 tests each). `git diff --check` clean.
 - **Files changed:** `backend/src/models/User.js`, `backend/src/services/userAdminService.js`, `backend/src/controllers/userController.js`, `backend/src/routes/userRoutes.js`, `backend/src/validators/userValidators.js`, `backend/tests/unit/user-admin.test.js`, `backend/tests/integration/users-admin.test.js`, `docs/api-contract.md`, `docs/database-schema.md`, and project/review status records.
 - **Implementation:** Admin-only role change, disablement and deletion endpoints; strict validation; compatible replacement validation intersected with dependent-field role constraints; transactional reassignment; last-Active-Admin protection; historical reference preservation; user notification cleanup; post-commit Socket.IO disconnection. Sales Representative role changes require a valid Active Sales Manager `managerId`.
 - **Concurrency fix:** Added internal monotonic `User.adminLockSeq`, incremented on every Active Admin document inside the transaction with Mongoose timestamps disabled. This creates real writes for transaction conflict/retry serialization without modifying unrelated Admin `updatedAt` values. The field uses `select: false` and is excluded from public DTOs.
 - **Regression coverage:** Direct Lead-dependent replacement rejection with no partial writes; unrelated Admin `updatedAt` preservation; two- and three-Admin concurrent last-Admin race tests.
-- **Review / acceptance:** Independently inspected the lock mechanism, schema and DTO behavior, replacement constraints and tests. Accepted 9 Dec 2026. No live Atlas verification.
+- **Review / acceptance:** Independently inspected the lock mechanism, schema and DTO behavior, replacement constraints and tests. Accepted 9 Dec 2026. No live Atlas verification. Commit `be7f181` is local and not pushed.
