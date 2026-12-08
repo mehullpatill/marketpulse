@@ -9,8 +9,9 @@ Use this priority order:
 1. `docs/requirements-v1.0.md`
 2. `docs/database-schema.md`
 3. `docs/architecture.md`
-4. `docs/api-contract.md` — pending; not yet created.
-5. The task specification in `docs/tasks/`.
+4. `docs/auth-matrix.md` — Draft v1.1 (unapproved draft; permissions not explicitly backed by `docs/requirements-v1.0.md` require confirmation).
+5. `docs/api-contract.md` — Draft v1.1, Part A only (unapproved draft covering conventions, authentication, and users; remaining resource endpoint contracts are pending).
+6. The task specification in `docs/tasks/`.
 - Refer to the relevant document sections; do not copy their contents into task code or duplicate their rules here.
 - If documents conflict or a required detail is missing, stop and ask. Never choose silently.
 - Requirements changes must be recorded as a versioned change; do not silently expand the frozen scope.

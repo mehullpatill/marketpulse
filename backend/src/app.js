@@ -1,0 +1,42 @@
+import express from 'express';
+import { createTrackingCorsMiddleware } from './middleware/cors.js';
+import { createCsrfMiddleware } from './middleware/csrf.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createRateLimiters } from './middleware/rateLimit.js';
+import { applySecurityMiddleware } from './middleware/security.js';
+import { createAuthRouter } from './routes/authRoutes.js';
+import { createNotificationRouter } from './routes/notificationRoutes.js';
+import { createUserRouter } from './routes/userRoutes.js';
+
+/**
+ * Construct the configured Express application without side-effect DB/listen startup.
+ */
+export function createApp(config, options = {}) {
+  const app = express();
+  const { jsonParser } = applySecurityMiddleware(app, config, {
+    jsonLimit: options.jsonLimit,
+  });
+
+  app.use('/api/public/tracking', createTrackingCorsMiddleware(config.DEMO_ORIGIN));
+  app.use('/api', createCsrfMiddleware({ crmOrigin: config.CRM_ORIGIN }));
+  app.use('/api', jsonParser);
+
+  const rateLimiters = options.rateLimiters || createRateLimiters(options.rateLimitOverrides);
+  app.locals.rateLimiters = rateLimiters;
+  if (options.socketService) {
+    app.locals.socketService = options.socketService;
+  }
+
+  app.use('/api/auth', createAuthRouter({ config, rateLimiters }));
+  app.use('/api/users', createUserRouter({ config, rateLimiters }));
+  app.use('/api/notifications', createNotificationRouter({ config }));
+
+  if (typeof options.registerRoutes === 'function') {
+    options.registerRoutes(app, { config, rateLimiters });
+  }
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

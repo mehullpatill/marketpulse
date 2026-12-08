@@ -37,7 +37,7 @@ Sales and marketing teams need a shared view of business accounts, contacts, sal
 - **Optional AI provider:** Gemini through a thin provider wrapper.
 
 ## Repository layout
-Planned repository structure:
+Planned repository structure (implementation directories and package manifests do not exist yet):
 ```text
 marketpulse/
 ├── frontend/
@@ -54,25 +54,26 @@ marketpulse/
 - [Architecture](docs/architecture.md) — approved application structure, security, dependencies, scheduling, testing, dashboard scope, and deployment topology.
 - [Open Unknowns](docs/open-unknowns.md) — decision register; all tracked unknowns U-01 through U-13 are closed and no open requirements or architecture unknowns remain.
 - [Project Status](docs/project-status.md) — current document state, key decisions, completed/pending work, risks, and next action.
-- [API Contract](docs/api-contract.md) — pending; to be created before API implementation details are treated as defined.
+- [Authorization Matrix](docs/auth-matrix.md) — Draft v1.1 (unapproved draft); role, scope, and account-status authorization rules (unconfirmed permissions require verification against the frozen requirements).
+- [API Contract](docs/api-contract.md) — Draft v1.1, Part A only (unapproved draft); API-wide conventions, authentication, and user-management endpoints. Remaining resource endpoint contracts are pending.
 
 ## Development workflow
 ChatGPT helps clarify requirements, plan architecture and tasks, and review implementation. Antigravity implements one task at a time. Changes are reviewed and verified before they are treated as complete, and documentation is updated after verified changes.
 
 ## Prerequisites
-Not yet available; to be completed after TASK-001 and the API contract
+Not yet available; implementation has not started (to be completed after TASK-001 and completion of the remaining API contract sections).
 
 ## Installation
-Not yet available; to be completed after TASK-001 and the API contract
+Not yet available; implementation has not started (to be completed after TASK-001 and completion of the remaining API contract sections).
 
 ## Environment variables
-Not yet available; to be completed after TASK-001 and the API contract
+Not yet available; implementation has not started (to be completed after TASK-001 and completion of the remaining API contract sections).
 
 ## Running the app
-Not yet available; to be completed after TASK-001 and the API contract
+Not yet available; implementation has not started (to be completed after TASK-001 and completion of the remaining API contract sections).
 
 ## API overview
-Not yet available; to be completed after TASK-001 and the API contract
+Not yet implemented. Part A (API-wide conventions, authentication, and user-management endpoints) is drafted in [docs/api-contract.md](docs/api-contract.md) (Draft v1.1); remaining resource endpoint contracts are pending and no backend endpoints exist yet.
 
 ## Current status
 See [docs/project-status.md](docs/project-status.md) for the current project status.

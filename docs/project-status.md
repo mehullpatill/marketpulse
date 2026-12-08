@@ -15,6 +15,9 @@
 | `database-schema.md` | v1.0 · 7 Dec 2026 | Approved baseline |
 | `architecture.md` | Architecture baseline · 7 Dec 2026 | Approved |
 | `open-unknowns.md` | Updated for Addendum 2 · 7 Dec 2026 | Closed register; no open tracked unknowns |
+| `auth-matrix.md` | Draft v1.1 · 7 Dec 2026 | Draft (untracked; confirmation needed on §2/§5 item) |
+| `api-contract.md` | Draft v1.1 (Parts A & B) · 7 Dec 2026 | Draft (untracked; pending supervisor approvals) |
+| `tasks/backend-implementation-plan.md` | Planning baseline · 7 Dec 2026 | Draft plan (blocked tasks noted) |
 | `project-status.md` | v1.0 · 7 Dec 2026 | Current status record |
 
 ## 3. Key decisions in force
@@ -32,27 +35,27 @@
 
 ## 4. Completed tasks
 
-None yet. Documentation baselines are approved; no implementation task is complete.
+None. No implementation task is complete; `frontend/`, `backend/`, `demo-website/`, `package.json`, lockfiles, and `.gitignore` do not exist yet. Approved baselines stand; `docs/auth-matrix.md` (Draft v1.1) and `docs/api-contract.md` (Draft v1.1, Parts A & B: all CRM/public endpoints, Activity metadata allowlist, and Socket.IO) are drafted locally, and `docs/tasks/backend-implementation-plan.md` is created.
 
 ## 5. Current task
 
-None. Next documentation steps: `docs/api-contract.md` and `docs/auth-matrix.md`.
+None (backend API contracts Parts A & B and `docs/tasks/backend-implementation-plan.md` completed as unapproved drafts; no implementation code or packages added).
 
 ## 6. Pending work
 
-- Define API contracts and the role/action authorization matrix.
-- Write scoped implementation task specifications under `docs/tasks/`.
-- Execute the approved backend-first build order, then frontend and demo website integration.
-- Verify each task before marking it complete; defer AI until all core milestones pass testing.
+- Obtain supervisor review/approval on open decisions and newly flagged Part B tensions in §7, then reconcile `docs/api-contract.md` and `docs/auth-matrix.md` before final approval.
+- Execute `TASK-001`–`TASK-018` in `docs/tasks/backend-implementation-plan.md` (create `.gitignore` + safe `.env.example` before `.env`, build backend first, defer optional purge to last and AI until core milestones pass testing), followed by frontend and demo website.
 
 ## 7. Known issues and risks
 
-- Hosting platform is not selected; the approved single-origin production design remains unchanged.
-- A deploy walking-skeleton test for cookie authentication and Socket.IO is still required.
+- Hosting platform is not selected (single-origin production design stands); deploy walking-skeleton test for cookie auth and Socket.IO is required.
+- `docs/api-contract.md` (Draft v1.1), `docs/auth-matrix.md` (Draft v1.1), and `docs/tasks/backend-implementation-plan.md` are untracked/unapproved drafts; no `.gitignore` exists yet (must be created before any `.env`).
+- **Pending supervisor approval (Part A / Auth Matrix):** (1) Separate `Sales Manager` replacement input (`api-contract.md` §A3.13; affects §§A3.10, A3.12) vs U-02/schema role rules (`TASK-006` blocked); (2) User-deletion reassignment field list + `Notifications` inbox deletion (`TASK-006` blocked); (3) Unresolved historical fields `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId` (`TASK-006` blocked); (4) Sales Rep Contact permissions Recommendation (`auth-matrix.md` §§2, 5; `TASK-008` partially blocked).
+- **Newly surfaced Part B cross-check tensions (`api-contract.md` §B11):** (a) `Leads.createdBy` is schema-required (`database-schema.md` §2.4) yet `POST /api/public/tracking/identify` is unauthenticated (`TASK-010` partially blocked); (b) Sales Manager self-owned `ownerId`/`assignedTo` vs `auth-matrix.md` §1 `T` and `T` vs `T+P` for Activities/Tasks; (c) Archived returning `visitorId` Contact on `identify`; (d) Multi-campaign Lead attribution tie-break; (e) `Activities.contactId` / `Tasks.leadId` cleanup recommendations on delete and `companyNameSnapshot` refresh / Draft-only Campaign delete.
 
 ## 8. Next action
 
-Draft `docs/api-contract.md` and `docs/auth-matrix.md`, using the approved requirements, schema, and architecture as sources of truth.
+Supervisor review and approval of the pending decisions in §7 (Part A/Auth Matrix open approvals plus Part B cross-check items in `api-contract.md` §B11), followed by draft reconciliation/approval and starting `TASK-001` (backend setup, `.gitignore`, and `.env.example`).
 
 ## 9. Update rule
 
