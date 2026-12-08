@@ -15,10 +15,10 @@
 | `database-schema.md` | v1.0 · 7 Dec 2026 | Approved baseline |
 | `architecture.md` | Architecture baseline · 7 Dec 2026 | Approved |
 | `open-unknowns.md` | Updated for Addendum 2 · 7 Dec 2026 | Closed register; no open tracked unknowns |
-| `auth-matrix.md` | Draft v1.1 · 7 Dec 2026 | Draft (untracked; confirmation needed on §2/§5 item) |
-| `api-contract.md` | Draft v1.1 (Parts A & B) · 7 Dec 2026 | Draft (untracked; pending supervisor approvals) |
-| `tasks/backend-implementation-plan.md` | Planning baseline · 7 Dec 2026 | Draft plan (blocked tasks noted) |
-| `project-status.md` | v1.0 · 7 Dec 2026 | Current status record |
+| `auth-matrix.md` | Draft v1.1 · 7 Dec 2026 | Draft (untracked; supervisor confirmation still required for Contact permissions) |
+| `api-contract.md` | Draft v1.1, Parts A & B · 7 Dec 2026 | Draft; pending supervisor approvals |
+| `tasks/backend-implementation-plan.md` | Planning baseline · 7 Dec 2026 | Draft plan |
+| `project-status.md` | Current status record | Updated 8 Dec 2026 |
 
 ## 3. Key decisions in force
 
@@ -33,29 +33,43 @@
 9. Website-form lead association uses normalized email domain against active companies; no match creates an unowned Prospect — `requirements-v1.0.md` Addendum 2, U-12.
 10. Build backend first; AI account summary and its dependency remain deferred until all core milestones pass testing — `architecture.md` §§1, 10; `requirements-v1.0.md` Addendum 2, U-11.
 
-## 4. Completed tasks
+## 4. Completed and reviewed tasks
 
-None. No implementation task is complete; `frontend/`, `backend/`, `demo-website/`, `package.json`, lockfiles, and `.gitignore` do not exist yet. Approved baselines stand; `docs/auth-matrix.md` (Draft v1.1) and `docs/api-contract.md` (Draft v1.1, Parts A & B: all CRM/public endpoints, Activity metadata allowlist, and Socket.IO) are drafted locally, and `docs/tasks/backend-implementation-plan.md` is created.
+- **TASK-002 — Implemented, reviewed:** static review supports the environment validation, MongoDB lifecycle, timezone helpers and transaction wrapper. Runtime test results remain unverified.
+- **TASK-003 — Implemented, reviewed:** static review supports the Express middleware pipeline, JSON/error envelopes, CSRF, CORS, rate-limit configuration and validation. Runtime test results remain unverified.
+- **TASK-005 — Implemented, reviewed:** Admin list, approval, rejection and manager assignment routes/services are present and align with the reviewed A3 contract. Optional dependents preview was not implemented.
+- **TASK-001 — Partly reviewed:** workspace, approved dependency set, safe env example, ignore rules and test harness are present; expected `src/jobs/` directory is absent.
+- **TASK-004 — Partly reviewed:** User model, auth routes/services, cookie auth and seed script are present; configurable `JWT_EXPIRES_IN` can diverge from the contract's fixed one-hour expiry.
+- **TASK-013 — Partly reviewed:** Notification model, indexes and recipient-owned endpoints are present; service emits immediately after insert and does not provide a transaction-aware post-commit boundary.
+- **TASK-015 — Partly reviewed:** Socket.IO cookie JWT authentication, Active-user lookup, personal rooms and disconnect helper are present; missing Origin is currently allowed, and user-admin disconnect integration is not implemented (TASK-006 remains blocked).
 
-## 5. Current task
+**Review boundary:** static code/document review only. No tests were run for this review. All test results are **unverified until actual test output is provided**.
 
-None (backend API contracts Parts A & B and `docs/tasks/backend-implementation-plan.md` completed as unapproved drafts; no implementation code or packages added).
+## 5. Current implementation state
+
+Backend code exists for TASK-001, 002, 003, 004, 005, 013 and 015. See section 4 for review outcomes. No implementation code was found for TASK-006 to 012, TASK-014, or TASK-016 to 018. No implementation evidence was found for Companies, Contacts, Leads, Activities/tracking, Campaigns, Tasks, analytics or scheduled jobs.
 
 ## 6. Pending work
 
-- Obtain supervisor review/approval on open decisions and newly flagged Part B tensions in §7, then reconcile `docs/api-contract.md` and `docs/auth-matrix.md` before final approval.
-- Execute `TASK-001`–`TASK-018` in `docs/tasks/backend-implementation-plan.md` (create `.gitignore` + safe `.env.example` before `.env`, build backend first, defer optional purge to last and AI until core milestones pass testing), followed by frontend and demo website.
+- Resolve supervisor-blocked decisions before implementing TASK-006, TASK-008 and TASK-010; preserve the pending status of those decisions.
+- Fix the review deviations in section 7 before treating the affected tasks as complete.
+- Implement remaining domain tasks in dependency order from `docs/tasks/backend-implementation-plan.md`; run and capture real test output at each gate.
+- Update this file after each independently reviewed task. Do not infer passing tests from test files or agent reports.
 
-## 7. Known issues and risks
+## 7. Review findings and risks
 
-- Hosting platform is not selected (single-origin production design stands); deploy walking-skeleton test for cookie auth and Socket.IO is required.
-- `docs/api-contract.md` (Draft v1.1), `docs/auth-matrix.md` (Draft v1.1), and `docs/tasks/backend-implementation-plan.md` are untracked/unapproved drafts; no `.gitignore` exists yet (must be created before any `.env`).
-- **Pending supervisor approval (Part A / Auth Matrix):** (1) Separate `Sales Manager` replacement input (`api-contract.md` §A3.13; affects §§A3.10, A3.12) vs U-02/schema role rules (`TASK-006` blocked); (2) User-deletion reassignment field list + `Notifications` inbox deletion (`TASK-006` blocked); (3) Unresolved historical fields `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId` (`TASK-006` blocked); (4) Sales Rep Contact permissions Recommendation (`auth-matrix.md` §§2, 5; `TASK-008` partially blocked).
-- **Newly surfaced Part B cross-check tensions (`api-contract.md` §B11):** (a) `Leads.createdBy` is schema-required (`database-schema.md` §2.4) yet `POST /api/public/tracking/identify` is unauthenticated (`TASK-010` partially blocked); (b) Sales Manager self-owned `ownerId`/`assignedTo` vs `auth-matrix.md` §1 `T` and `T` vs `T+P` for Activities/Tasks; (c) Archived returning `visitorId` Contact on `identify`; (d) Multi-campaign Lead attribution tie-break; (e) `Activities.contactId` / `Tasks.leadId` cleanup recommendations on delete and `companyNameSnapshot` refresh / Draft-only Campaign delete.
+- **Medium:** TASK-013 notification service does not accept a MongoDB session or expose an explicit after-commit hook, so notification persistence cannot participate atomically in a multi-document domain transaction. Current standalone inserts complete before emission. See `backend/src/services/notificationService.js`.
+- **Medium:** TASK-015 allows a missing Socket.IO Origin; contract/architecture require Origin validation against the configured CRM origin. See `backend/src/sockets/index.js`.
+- **Medium:** TASK-004 permits `JWT_EXPIRES_IN` overrides, while the approved contract fixes the sliding cookie/JWT expiry at one hour. See `backend/src/config/env.js` and `backend/src/utils/authCookie.js`.
+- **Medium:** TASK-001 expected `backend/src/jobs/` scaffold is absent. See implementation plan §4 TASK-001.
+- **Medium:** `backend/src/models/User.js` has four explicit indexes plus MongoDB's built-in `_id` index; it matches the five-index count, but no dedicated index test result is available in this review.
+- **Pending supervisor approval:** Sales Representative Contact permissions and TASK-006 user-deletion replacement/reassignment details remain unapproved. Do not implement these by assumption.
+- **Dependency review:** all dependencies in `backend/package.json` are listed as Approved in `architecture.md` §10; no unapproved or deferred AI package is present.
+- **Test evidence:** unverified until output is provided. This review did not execute tests.
 
 ## 8. Next action
 
-Supervisor review and approval of the pending decisions in §7 (Part A/Auth Matrix open approvals plus Part B cross-check items in `api-contract.md` §B11), followed by draft reconciliation/approval and starting `TASK-001` (backend setup, `.gitignore`, and `.env.example`).
+Address the review deviations in §7 (transaction-aware notification persistence, mandatory Socket.IO Origin, fixed one-hour auth expiry), add the missing TASK-001 jobs directory, then provide the actual test output for review. Continue only with unblocked tasks; do not implement supervisor-pending decisions.
 
 ## 9. Update rule
 

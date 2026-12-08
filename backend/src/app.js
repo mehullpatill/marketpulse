@@ -5,6 +5,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { applySecurityMiddleware } from './middleware/security.js';
 import { createAuthRouter } from './routes/authRoutes.js';
+import { createCompanyRouter } from './routes/companyRoutes.js';
 import { createNotificationRouter } from './routes/notificationRoutes.js';
 import { createUserRouter } from './routes/userRoutes.js';
 
@@ -26,9 +27,23 @@ export function createApp(config, options = {}) {
   if (options.socketService) {
     app.locals.socketService = options.socketService;
   }
+  if (options.campaignAudienceService) {
+    app.locals.campaignAudienceService = options.campaignAudienceService;
+  }
+  if (options.companyNowProvider) {
+    app.locals.companyNowProvider = options.companyNowProvider;
+  }
 
   app.use('/api/auth', createAuthRouter({ config, rateLimiters }));
   app.use('/api/users', createUserRouter({ config, rateLimiters }));
+  app.use(
+    '/api/companies',
+    createCompanyRouter({
+      config,
+      campaignAudienceService: options.campaignAudienceService,
+      nowProvider: options.companyNowProvider,
+    })
+  );
   app.use('/api/notifications', createNotificationRouter({ config }));
 
   if (typeof options.registerRoutes === 'function') {
