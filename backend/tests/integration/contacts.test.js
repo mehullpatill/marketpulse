@@ -2,12 +2,14 @@ import bcrypt from 'bcrypt';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../src/config/db.js';
 import { parseEnv } from '../../src/config/env.js';
+import { Activity } from '../../src/models/Activity.js';
 import { Company } from '../../src/models/Company.js';
 import { Contact } from '../../src/models/Contact.js';
+import { Lead } from '../../src/models/Lead.js';
 import { User } from '../../src/models/User.js';
 import { getAccessibleActiveCompanyIds } from '../../src/services/companyService.js';
 import { AUTH_COOKIE_NAME } from '../../src/utils/authCookie.js';
@@ -602,7 +604,31 @@ describe('TASK-008 Contacts CRUD, active-company scope, and indexes integration'
       ).status
     ).toBe(403);
 
-    // No DELETE /api/contacts/:id route is registered in TASK-008 (deferred to TASK-009)
+    // Contact deletion is allowed only for Admin and Sales Manager (TASK-019)
+    expect(
+      (
+        await request(app)
+          .delete(`/api/contacts/${activeContact._id}`)
+          .set('Cookie', marketingCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/contacts/${activeContact._id}`)
+          .set('Cookie', repCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/contacts/${activeContact._id}`)
+          .set('Cookie', adminCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(200);
     expect(
       (
         await request(app)
@@ -611,13 +637,145 @@ describe('TASK-008 Contacts CRUD, active-company scope, and indexes integration'
           .set(csrfHeaders())
       ).status
     ).toBe(404);
+  });
+
+  it('supports transactional Contact deletion with same-company Lead reassignment, Activity cleanup, scope enforcement, and rollback', async () => {
+    const app = buildApp();
+    const { admin, smA, repA1, repB1 } = await seedActors();
+    const adminCookie = await loginCookie(app, admin.email);
+    const smACookie = await loginCookie(app, smA.email);
+
+    const coA = await Company.create({ name: 'Co A', ownerId: repA1._id });
+    const coB = await Company.create({ name: 'Co B', ownerId: repB1._id });
+    const coArch = await Company.create({
+      name: 'Co Arch',
+      ownerId: repA1._id,
+      archivedAt: new Date('2026-12-01T00:00:00Z'),
+    });
+
+    const [c1, c2, cOtherCo, cArch] = await Contact.create([
+      { companyId: coA._id, firstName: 'Primary', email: 'primary@coa.test' },
+      { companyId: coA._id, firstName: 'Backup', email: 'backup@coa.test' },
+      { companyId: coB._id, firstName: 'OtherCo', email: 'other@cob.test' },
+      { companyId: coArch._id, firstName: 'ArchCo', email: 'arch@coarch.test' },
+    ]);
+
+    const lead1 = await Lead.create({
+      title: 'Lead 1',
+      companyId: coA._id,
+      contactId: c1._id,
+      assignedTo: repA1._id,
+      createdBy: admin._id,
+    });
+    const lead2 = await Lead.create({
+      title: 'Lead 2',
+      companyId: coA._id,
+      contactId: c1._id,
+      assignedTo: repA1._id,
+      createdBy: admin._id,
+    });
+    const activity1 = await Activity.create({
+      companyId: coA._id,
+      contactId: c1._id,
+      visitorId: 'vis-del-1',
+      sessionId: 'sess-del-1',
+      eventType: 'contact_form_submission',
+      url: 'https://demo.test/contact',
+      occurredAt: new Date('2026-12-05T10:00:00Z'),
+      idempotencyKey: 'del-act-1',
+      requestHash: 'hash-del-1',
+    });
+
+    // Sales Manager cannot delete out-of-scope or archived-company contact -> 404
     expect(
       (
         await request(app)
-          .delete(`/api/contacts/${activeContact._id}`)
-          .set('Cookie', repCookie)
+          .delete(`/api/contacts/${cOtherCo._id}`)
+          .set('Cookie', smACookie)
           .set(csrfHeaders())
       ).status
     ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/contacts/${cArch._id}`)
+          .set('Cookie', smACookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(404);
+
+    // Missing replacement when Leads reference Contact -> 409 REPLACEMENT_REQUIRED; no writes
+    const missingRepRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders());
+    expect(missingRepRes.status).toBe(409);
+    expect(missingRepRes.body.error.code).toBe('REPLACEMENT_REQUIRED');
+
+    // Self, cross-company, malformed, and unknown-key replacements rejected
+    const selfRepRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ replacementContactId: c1._id.toString() });
+    expect(selfRepRes.status).toBe(409);
+
+    const crossRepRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ replacementContactId: cOtherCo._id.toString() });
+    expect(crossRepRes.status).toBe(409);
+
+    const malformedRepRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ replacementContactId: 'bad-id' });
+    expect(malformedRepRes.status).toBe(422);
+
+    // Rollback test: if Contact.deleteOne fails inside transaction, Contact, Leads, and Activity stay unchanged
+    const deleteSpy = vi
+      .spyOn(Contact, 'deleteOne')
+      .mockRejectedValueOnce(new Error('Forced delete failure'));
+    const failRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ replacementContactId: c2._id.toString() });
+    expect(failRes.status).toBe(500);
+    deleteSpy.mockRestore();
+
+    expect(await Contact.findById(c1._id)).not.toBeNull();
+    expect((await Lead.findById(lead1._id)).contactId.toString()).toBe(c1._id.toString());
+    expect((await Activity.findById(activity1._id)).contactId.toString()).toBe(
+      c1._id.toString()
+    );
+
+    // Successful Sales Manager deletion with same-company replacement c2
+    const okRes = await request(app)
+      .delete(`/api/contacts/${c1._id}`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ replacementContactId: c2._id.toString() });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.data).toEqual({
+      deletedContactId: c1._id.toString(),
+      replacementContactId: c2._id.toString(),
+      reassignedLeadCount: 2,
+    });
+
+    expect(await Contact.findById(c1._id)).toBeNull();
+    expect((await Lead.findById(lead1._id)).contactId.toString()).toBe(c2._id.toString());
+    expect((await Lead.findById(lead2._id)).contactId.toString()).toBe(c2._id.toString());
+    expect((await Activity.findById(activity1._id)).contactId).toBeNull();
+
+    // Now c2 is the sole contact in coA with 2 Leads -> deleting c2 fails (no replacement available)
+    const soleContactFail = await request(app)
+      .delete(`/api/contacts/${c2._id}`)
+      .set('Cookie', adminCookie)
+      .set(csrfHeaders());
+    expect(soleContactFail.status).toBe(409);
+    expect(await Contact.findById(c2._id)).not.toBeNull();
   });
 });

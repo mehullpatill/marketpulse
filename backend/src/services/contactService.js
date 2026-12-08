@@ -1,7 +1,10 @@
+import { Activity } from '../models/Activity.js';
 import { Company, deriveIntentTier } from '../models/Company.js';
 import { Contact } from '../models/Contact.js';
+import { Lead } from '../models/Lead.js';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
 import { buildPaginationMeta, parsePaginationQuery } from '../utils/pagination.js';
+import { withTransaction } from '../utils/transaction.js';
 import { getAccessibleActiveCompanyIds } from './companyService.js';
 
 const CONTACT_SORT_FIELDS = ['firstName', 'lastName', 'email', 'createdAt', 'updatedAt'];
@@ -222,4 +225,124 @@ export async function updateContact(contactId, body, caller) {
   }
 
   return toContactDTO(updated);
+}
+
+function assertDeleteRole(caller) {
+  if (
+    !caller ||
+    (caller.role !== 'Admin' && caller.role !== 'Sales Manager')
+  ) {
+    throw new AppError(
+      403,
+      ERROR_CODES.FORBIDDEN,
+      'You do not have permission to delete contacts.'
+    );
+  }
+}
+
+export async function deleteContact(contactId, body = {}, caller) {
+  assertDeleteRole(caller);
+
+  const accessibleCompanyIds = await getAccessibleActiveCompanyIds(caller);
+  if (accessibleCompanyIds.length === 0) {
+    throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Contact not found.');
+  }
+
+  return withTransaction(async (session) => {
+    const contact = await Contact.findOne({
+      _id: contactId,
+      companyId: { $in: accessibleCompanyIds },
+    }).session(session);
+
+    if (!contact) {
+      throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Contact not found.');
+    }
+
+    const referencingLeadCount = await Lead.countDocuments({
+      contactId: contact._id,
+    }).session(session);
+
+    let resolvedReplacementId = null;
+
+    if (referencingLeadCount > 0) {
+      if (!body?.replacementContactId) {
+        throw new AppError(
+          409,
+          ERROR_CODES.REPLACEMENT_REQUIRED,
+          'replacementContactId is required because leads reference this contact.'
+        );
+      }
+      if (String(body.replacementContactId) === contact._id.toString()) {
+        throw new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          'replacementContactId must reference a different contact.'
+        );
+      }
+
+      const replacement = await Contact.findOne({
+        _id: body.replacementContactId,
+        companyId: contact.companyId,
+      })
+        .select('_id')
+        .session(session)
+        .lean();
+
+      if (!replacement) {
+        throw new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          'replacementContactId must reference a contact in the same company.'
+        );
+      }
+
+      resolvedReplacementId = replacement._id.toString();
+
+      await Lead.updateMany(
+        { contactId: contact._id },
+        { $set: { contactId: replacement._id } },
+        { session }
+      );
+    } else if (body?.replacementContactId) {
+      if (String(body.replacementContactId) === contact._id.toString()) {
+        throw new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          'replacementContactId must reference a different contact.'
+        );
+      }
+
+      const replacement = await Contact.findOne({
+        _id: body.replacementContactId,
+        companyId: contact.companyId,
+      })
+        .select('_id')
+        .session(session)
+        .lean();
+
+      if (!replacement) {
+        throw new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          'replacementContactId must reference a contact in the same company.'
+        );
+      }
+
+      resolvedReplacementId = replacement._id.toString();
+    }
+
+    await Activity.updateMany(
+      { contactId: contact._id },
+      { $set: { contactId: null } },
+      { session }
+    );
+
+    await Contact.deleteOne({ _id: contact._id }, { session });
+
+    return {
+      deletedContactId: contact._id.toString(),
+      replacementContactId: resolvedReplacementId,
+      reassignedLeadCount: referencingLeadCount,
+    };
+  });
 }

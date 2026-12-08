@@ -108,4 +108,12 @@ export const updateContactBodySchema = z
     }
   });
 
+export const deleteContactBodySchema = z
+  .object({
+    replacementContactId: objectIdSchema('replacementContactId').optional(),
+  })
+  .strict()
+  .optional()
+  .transform((val) => val ?? {});
+
 export { emptyObjectSchema };

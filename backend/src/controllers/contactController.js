@@ -1,5 +1,6 @@
 import {
   createContact,
+  deleteContact,
   getContactById,
   listContacts,
   updateContact,
@@ -55,6 +56,22 @@ export function createContactController() {
         return sendSuccess(res, {
           statusCode: 200,
           data: { contact },
+        });
+      } catch (err) {
+        return next(err);
+      }
+    },
+
+    async remove(req, res, next) {
+      try {
+        const result = await deleteContact(
+          req.validated.params.id,
+          req.validated.body,
+          req.user
+        );
+        return sendSuccess(res, {
+          statusCode: 200,
+          data: result,
         });
       } catch (err) {
         return next(err);

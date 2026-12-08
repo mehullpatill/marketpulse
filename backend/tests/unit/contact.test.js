@@ -4,6 +4,7 @@ import { Contact, normalizePhone } from '../../src/models/Contact.js';
 import {
   contactIdParamSchema,
   createContactBodySchema,
+  deleteContactBodySchema,
   listContactsQuerySchema,
   updateContactBodySchema,
 } from '../../src/validators/contactValidators.js';
@@ -150,5 +151,26 @@ describe('TASK-008 Contact model, phone normalization, and validators unit tests
     });
     expect(parsedQuery.sortBy).toBe('lastName');
     expect(parsedQuery.companyId).toBe(companyId);
+  });
+
+  it('validates deleteContactBodySchema with optional replacementContactId and rejects unknown/malformed keys', () => {
+    const validReplacement = new mongoose.Types.ObjectId().toString();
+
+    expect(deleteContactBodySchema.parse(undefined)).toEqual({});
+    expect(deleteContactBodySchema.parse({})).toEqual({});
+    expect(
+      deleteContactBodySchema.parse({ replacementContactId: validReplacement })
+    ).toEqual({ replacementContactId: validReplacement });
+
+    expect(
+      deleteContactBodySchema.safeParse({ replacementContactId: 'not-an-oid' })
+        .success
+    ).toBe(false);
+    expect(
+      deleteContactBodySchema.safeParse({
+        replacementContactId: validReplacement,
+        extraKey: true,
+      }).success
+    ).toBe(false);
   });
 });

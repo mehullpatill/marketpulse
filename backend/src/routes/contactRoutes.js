@@ -6,6 +6,7 @@ import { validateRequest } from '../middleware/validate.js';
 import {
   contactIdParamSchema,
   createContactBodySchema,
+  deleteContactBodySchema,
   emptyObjectSchema,
   listContactsQuerySchema,
   updateContactBodySchema,
@@ -23,6 +24,7 @@ export function createContactRouter({ config }) {
     'Marketing Manager'
   );
   const writeRoles = requireRoles('Admin', 'Sales Manager', 'Sales Representative');
+  const deleteRoles = requireRoles('Admin', 'Sales Manager');
 
   router.get(
     '/',
@@ -58,6 +60,18 @@ export function createContactRouter({ config }) {
       body: updateContactBodySchema,
     }),
     contactController.update
+  );
+
+  router.delete(
+    '/:id',
+    authenticate,
+    deleteRoles,
+    validateRequest({
+      params: contactIdParamSchema,
+      query: emptyObjectSchema,
+      body: deleteContactBodySchema,
+    }),
+    contactController.remove
   );
 
   return router;
