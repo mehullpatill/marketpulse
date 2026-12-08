@@ -269,4 +269,80 @@ describe('TASK-013 Notifications model, partial dedupe index, and recipient isol
     expect(adminAfter.body.meta.unreadCount).toBe(1);
     expect(repNotif2.id).toBeTruthy();
   });
+
+  it('handles concurrent mark-as-read requests atomically without duplicate socket emits', async () => {
+    const mockSocket = {
+      emitNotificationNew: vi.fn(),
+      emitNotificationRead: vi.fn(),
+      emitNotificationsReadAll: vi.fn(),
+    };
+    const app = buildApp(mockSocket);
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+
+    const [rep, admin] = await User.create([
+      {
+        name: 'Concurrent Rep',
+        email: 'rep-concurrent@example.com',
+        passwordHash,
+        role: 'Sales Representative',
+        status: 'Active',
+      },
+      {
+        name: 'Concurrent Admin',
+        email: 'admin-concurrent@example.com',
+        passwordHash,
+        role: 'Admin',
+        status: 'Active',
+      },
+    ]);
+
+    const notif = await createNotification({
+      recipientId: rep._id,
+      type: 'lead_assigned',
+      title: 'Concurrent Read Test',
+      message: 'Should emit read once.',
+    });
+
+    const repCookie = await loginCookie(app, 'rep-concurrent@example.com');
+    const adminCookie = await loginCookie(app, 'admin-concurrent@example.com');
+
+    // Two concurrent PATCH requests by the owner
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .patch(`/api/notifications/${notif.id}/read`)
+        .set(csrfHeaders())
+        .set('Cookie', repCookie),
+      request(app)
+        .patch(`/api/notifications/${notif.id}/read`)
+        .set(csrfHeaders())
+        .set('Cookie', repCookie),
+    ]);
+
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(res1.body.data.notification.readAt).toBeTruthy();
+    expect(res2.body.data.notification.readAt).toBe(
+      res1.body.data.notification.readAt
+    );
+    expect(mockSocket.emitNotificationRead).toHaveBeenCalledTimes(1);
+
+    // Repeated sequential request remains idempotent with no extra emit
+    const res3 = await request(app)
+      .patch(`/api/notifications/${notif.id}/read`)
+      .set(csrfHeaders())
+      .set('Cookie', repCookie);
+    expect(res3.status).toBe(200);
+    expect(res3.body.data.notification.readAt).toBe(
+      res1.body.data.notification.readAt
+    );
+    expect(mockSocket.emitNotificationRead).toHaveBeenCalledTimes(1);
+
+    // Admin attempting to mark another user's notification still receives 404
+    const adminAttempt = await request(app)
+      .patch(`/api/notifications/${notif.id}/read`)
+      .set(csrfHeaders())
+      .set('Cookie', adminCookie);
+    expect(adminAttempt.status).toBe(404);
+    expect(adminAttempt.body.error.code).toBe('NOT_FOUND');
+  });
 });

@@ -186,21 +186,27 @@ export async function listOwnNotifications(recipientId, query) {
  * Mark a single notification owned by `recipientId` as read (idempotent; 404 if missing or another user's).
  */
 export async function markNotificationAsRead(recipientId, notificationId, { socketService } = {}) {
-  const notification = await Notification.findOne({ _id: notificationId, recipientId });
-  if (!notification) {
+  const readAt = new Date();
+  const updated = await Notification.findOneAndUpdate(
+    { _id: notificationId, recipientId, readAt: null },
+    { $set: { readAt } },
+    { returnDocument: 'after' }
+  );
+
+  if (updated) {
+    socketService?.emitNotificationRead(String(recipientId), {
+      id: updated._id.toString(),
+      readAt: updated.readAt.toISOString(),
+    });
+    return toNotificationDTO(updated);
+  }
+
+  const existing = await Notification.findOne({ _id: notificationId, recipientId });
+  if (!existing) {
     throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Notification not found.');
   }
 
-  if (!notification.readAt) {
-    notification.readAt = new Date();
-    await notification.save();
-    socketService?.emitNotificationRead(String(recipientId), {
-      id: notification._id.toString(),
-      readAt: notification.readAt.toISOString(),
-    });
-  }
-
-  return toNotificationDTO(notification);
+  return toNotificationDTO(existing);
 }
 
 /**
