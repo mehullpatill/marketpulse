@@ -171,7 +171,7 @@ describe('Frontend TASK-002 Companies & Contacts unit tests', () => {
     const adminNav = getNavItemsForRole(ROLES.ADMIN);
     expect(adminNav.find((i) => i.to === '/companies')?.implemented).toBe(true);
     expect(adminNav.find((i) => i.to === '/contacts')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/leads')?.implemented).toBe(false);
+    expect(adminNav.find((i) => i.to === '/leads')?.implemented).toBe(true);
     expect(adminNav.find((i) => i.to === '/campaigns')?.implemented).toBe(false);
     expect(adminNav.find((i) => i.to === '/tasks')?.implemented).toBe(false);
     expect(adminNav.find((i) => i.to === '/analytics')?.implemented).toBe(false);

@@ -78,7 +78,7 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - Do not convert a task's current full-suite pass into a historical per-task test count.
 - Do not infer exact historical file inventories where the surviving report/status does not enumerate them.
 - Future entries must include actual command output, Node version, exact test files/counts, exact created/modified files, review findings, approved deviations/decisions, and known limitations.
-- No commit or push is recorded for the backend tasks listed above. Frontend TASK-001 and TASK-002 commit details are recorded in their respective entries and project-status.md.
+- No commit or push is recorded for the backend tasks listed above. Frontend TASK-001 and TASK-002 commit details are recorded in their respective entries and project-status.md. Frontend TASK-003 is committed locally; push status is pending confirmation.
 
 
 ## TASK-010 — Public tracking and intent scoring
@@ -104,3 +104,12 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - **Files:** Company/contact API clients, debounced-value hook, pagination and intent components, company/contact utilities, list/detail pages and create/edit modals, unit tests; route and navigation updates.
 - **Review:** Role gates and payloads checked against backend validators/services and approved authorization rules. Contact filter URL synchronization fix inspected; Back/Forward state restoration and query-parameter preservation are implemented. Accepted.
 - **Known limitations:** No independent browser click-through or browser-history test; contacts company dropdown fetches only the first 100 active accessible companies; company owner UI assignment omitted because there is no eligible-user lookup endpoint; Contact DELETE omitted because no backend endpoint exists.
+
+
+## Frontend TASK-003 — Leads
+- **Date / commit:** 8 Dec 2026; commit `2588204` (local until push is confirmed).
+- **Independent tests:** `cd frontend && npm test` — 3 test files, 11 tests passed, 0 failed. `npm run build` — Vite production build passed, 145 modules transformed. `git diff --check` passed.
+- **Agent-reported live API verification:** Vite proxy to backend with MongoMemoryReplSet: Admin user lookup 200, Lead create 201, list returned one Lead, Converted status set, Sales Rep reopen denied 403, Sales Manager reopen succeeded, Sales Manager self-assignment succeeded, note create 201, Marketing Manager Lead access denied 403. Browser DOM interaction was not run; live run not independently reproduced during review.
+- **Files created:** `frontend/src/services/leadsApi.js`; `frontend/src/features/leads/leadUtils.js`, `LeadFormModal.jsx`, `LeadsListPage.jsx`, `LeadDetailPage.jsx`; `frontend/tests/unit/leads.test.js`. **Modified:** `frontend/src/app/routes.jsx`, `frontend/src/utils/navigation.js`, `frontend/tests/unit/companiesAndContacts.test.js`. No dependencies or backend files changed.
+- **Review:** Compared API paths, query allowlist, DTOs, validators, role scopes, final-status handling, assignment rules and note DTOs against backend implementation and approved API/auth contracts. Campaign filter is a read-only `campaignId` query; create/edit payloads omit campaign attribution and server-controlled fields. Accepted.
+- **Known limitations:** Sales Manager assignment choices limited to self/unassign because no direct-report lookup endpoint exists; Admin active-user lookup fetches only first 100 users. Company, contact and campaign filter lookups also fetch at most 100 records. No browser DOM or Atlas verification. These are documented scope limitations, not fabricated endpoints.

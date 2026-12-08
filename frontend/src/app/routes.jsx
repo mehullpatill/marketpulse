@@ -8,6 +8,8 @@ import { CompanyDetailPage } from '../features/companies/CompanyDetailPage.jsx';
 import { ContactDetailPage } from '../features/contacts/ContactDetailPage.jsx';
 import { ContactsListPage } from '../features/contacts/ContactsListPage.jsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.jsx';
+import { LeadDetailPage } from '../features/leads/LeadDetailPage.jsx';
+import { LeadsListPage } from '../features/leads/LeadsListPage.jsx';
 import { MilestonePlaceholderPage } from '../features/placeholder/MilestonePlaceholderPage.jsx';
 import { AppLayout } from '../layouts/AppLayout.jsx';
 import { ROLES } from '../utils/navigation.js';
@@ -43,7 +45,8 @@ export function AppRoutes() {
               />
             }
           >
-            <Route path="/leads" element={<MilestonePlaceholderPage title="Leads" />} />
+            <Route path="/leads" element={<LeadsListPage />} />
+            <Route path="/leads/:id" element={<LeadDetailPage />} />
             <Route path="/tasks" element={<MilestonePlaceholderPage title="Tasks" />} />
           </Route>
 

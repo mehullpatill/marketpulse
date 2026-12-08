@@ -19,7 +19,7 @@
 | api-contract.md | v1.4 · 8 Dec 2026 | Approved; includes notification actor-suppression rule |
 | tasks/backend-implementation-plan.md | Planning baseline · 7 Dec 2026 | Draft plan |
 | project-status.md | Current status record | Updated 8 Dec 2026 |
-| review-log.md | Evidence trail · 8 Dec 2026 | Backend history plus Frontend TASK-001–002 review evidence |
+| review-log.md | Evidence trail · 8 Dec 2026 | Backend history plus Frontend TASK-001–003 review evidence |
 
 ## 3. Key decisions in force
 
@@ -39,6 +39,7 @@
 **Frontend**
 - **TASK-001 — Accepted:** Vite/React/Tailwind foundation, cookie-based authentication, protected routes, role-aware navigation and Socket.IO client. Unit tests: 3/3; production build passed; live API/auth and Socket.IO verification passed. Interactive browser click-through remains unverified.
 - **TASK-002 — Accepted:** Companies and Contacts list/detail/create/edit flows, role-aware controls, archive/restore and intent display. Unit tests: 7/7; production build passed; live API verification passed. Contacts URL filter Back/Forward synchronization fix reviewed; no dedicated browser-history test. Contact company dropdown currently loads at most 100 companies.
+- **TASK-003 — Accepted:** Leads list/detail/create/edit/assignment/notes with server-side filters, pagination and role gates. Independent frontend run: 3 files / 11 tests passed; production build passed (145 modules); diff check clean. Agent-reported live API verification covered create/list, conversion/reopening rules, self-assignment, notes and Marketing Manager denial. Browser DOM interaction not tested. Manager assignee lookup is limited to self/unassign; Admin user lookup and company/contact/campaign dropdowns are capped at 100 results.
 
 - **TASK-001 — Partly reviewed:** workspace, approved dependency set, safe env example, ignore rules and test harness are present; expected src/jobs/ scaffold remains absent.
 - **TASK-002 — Implemented, reviewed:** environment validation, MongoDB lifecycle, timezone helpers and transaction wrapper; current backend suite passes.
@@ -56,12 +57,12 @@
 
 ## 5. Current implementation state
 
-Backend code exists for TASK-001–005, TASK-007–011, TASK-013 and TASK-015. Frontend foundation/auth (TASK-001) and Companies/Contacts (TASK-002) are implemented and accepted. Leads, Campaigns, Tasks, Analytics, User Approvals, demo website and remaining backend milestones are still pending. TASK-007 archive/restore has no 501 placeholders.
+Backend code exists for TASK-001–005, TASK-007–011, TASK-013 and TASK-015. Frontend foundation/auth (TASK-001) and Companies/Contacts (TASK-002) are implemented and accepted. Campaigns, Tasks, Analytics, User Approvals, demo website and remaining backend milestones are still pending. Leads UI is implemented and accepted. TASK-007 archive/restore has no 501 placeholders.
 
 ## 6. Pending work
 
-- **Next: Frontend TASK-003 — Leads**, using the approved API contract and existing frontend patterns.
-- Then implement Campaigns, Tasks, Analytics and User Approvals; build the demo website and complete browser-level/end-to-end verification.
+- **Next: Frontend TASK-004 — Campaigns**, using the approved API contract and existing frontend patterns.
+- Then implement Tasks, Analytics and User Approvals; build the demo website and complete browser-level/end-to-end verification.
 - Backend TASK-011 (Campaigns and attribution) is accepted and pushed.
 
 ## 7. Review findings and risks
@@ -75,7 +76,7 @@ Backend code exists for TASK-001–005, TASK-007–011, TASK-013 and TASK-015. F
 
 ## 8. Next action
 
-Proceed with Frontend TASK-003 — Leads after the frontend foundation/Companies/Contacts commit is verified on the remote.
+Proceed with Frontend TASK-004 — Campaigns. Frontend TASK-001–003 are accepted; TASK-001–002 are pushed, and TASK-003 is committed locally.
 
 ## 9. Update rule
 

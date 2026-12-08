@@ -28,7 +28,7 @@ const NAV_ITEMS = [
     to: '/leads',
     label: 'Leads',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP],
-    implemented: false,
+    implemented: true,
   },
   {
     to: '/campaigns',
