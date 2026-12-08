@@ -12,7 +12,7 @@ Although organized into the 14 thematic stages below, execution follows real tec
 
 1. **Walking-skeleton early integration gate (`architecture.md` §9):** Execute Stage 1 → Stage 2 → Stage 3 → Stage 4 (Auth + Seed Admin) → **Socket.IO auth handshake (`TASK-015` in Stage 12)** early to verify same-origin `httpOnly` cookie delivery, JWT validation, `Active` status checks, and Socket.IO auth before building analytics.
 2. **Notification persistence before event-emitting domains:** Domain services in **Stage 7 (`Leads`)**, **Stage 8 (`Visitor Tracking`)**, **Stage 9 (`Campaigns`)**, and **Stage 13 (`Reminders`)** emit persisted `Notifications`. Implement **`TASK-013` (Notifications persistence + endpoints)** before wiring event notifications in `TASK-009`, `TASK-010`, `TASK-011`, and `TASK-016` (or implement domain CRUD first and wire `notificationService` once `TASK-013` and `TASK-015` are ready).
-3. **Campaign audience engine dependency:** **Stage 6 (`Companies`)** and **Stage 8 (`Visitor Tracking / Scoring`)** synchronously trigger campaign audience recomputation (`architecture.md` §7). Implement `campaignAudienceService` (`TASK-011a` / Stage 9) before integrating audience triggers into Company updates/restore/scoring, or hook it via an explicit dependency step once Stage 9 core lands.
+3. **Campaign audience engine dependency:** Company and tracking/scoring changes must synchronize dynamic campaign audiences (`architecture.md` §7). Implement `campaignAudienceService` in `TASK-011` before adding those hooks. TASK-010 core tracking and scoring may be implemented first; campaign audience synchronization is completed in TASK-011.
 4. **Last-priority & deferred gates (`AGENTS.md`, `requirements-v1.0.md` §1.2, U-11):**
    - **Company permanent purge (`TASK-017`, Stage 13):** Optional and implemented **last** after all core features and archive/restore lifecycles pass testing.
    - **AI Account Summary & `@google/genai`:** **Out of scope for Stages 1–14.** Do not install `@google/genai` or write AI code until all core backend/frontend milestones pass testing.
@@ -27,10 +27,10 @@ TASK-001 (Setup & .gitignore)
                     │     └─▶ TASK-006 (User Role Change/Disable/Delete) [BLOCKED]
                     └─▶ TASK-013 (Notifications Persistence & API)
                           └─▶ TASK-007 (Company Lifecycle) & TASK-008 (Contacts — four CRUD endpoints)
-                                ├─▶ TASK-011 (Campaigns & Audience Engine)
                                 ├─▶ TASK-009 (Leads & Notes)             [Uses TASK-013, TASK-015; TASK-011 attribution deferred]
-                                └─▶ TASK-010 (Public Tracking & Scoring) [Uses TASK-011, TASK-013; PARTIALLY BLOCKED]
-                                      └─▶ TASK-012 (Tasks CRUD & Derived Overdue)
+                                └─▶ TASK-010 (Public Tracking & Scoring) [Uses TASK-013; campaign features deferred]
+                                      └─▶ TASK-011 (Campaigns & Audience Engine)
+                                            └─▶ TASK-012 (Tasks CRUD & Derived Overdue)
                                             ├─▶ TASK-014 (Dashboards & Analytics)
                                             └─▶ TASK-016 (Daily 09:00 Reminder Scheduler + Catch-up)
                                                   └─▶ TASK-019 (Contact Deletion — after Leads & Activities)
@@ -48,9 +48,9 @@ Do **not** implement blocked behavior using silent assumptions. Resolve the cite
 |---|---|---|
 | **TASK-006** (`Stage 5`: Role Change / Disable / User Delete) | **Fully blocked** for user deletion, role change, and disablement with dependents | 1. Separate `Sales Manager` replacement input design (`api-contract.md` §A3.13; affects §§A3.10, A3.12).<br>2. Reassignment field list (`Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, `Users.managerId`) + `Notifications` inbox deletion (`api-contract.md` §A7 #2).<br>3. Treatment of `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId` (`api-contract.md` §A7 #3). |
 | **TASK-008** (`Stage 6`: Contacts CRUD) | **Unblocked and implemented** — four endpoints; Contact deletion moved to TASK-019 after Leads and Activities exist. | Approved A4 Contact permissions and B5 Activity-reference cleanup are recorded in `auth-matrix.md` and `api-contract.md`. |
-| **TASK-010** (`Stage 8`: Public Tracking Identify) | **Partially blocked** on `website_form` Lead creation & archived returning-visitor edge case | 1. `Leads.createdBy` requirement (`database-schema.md` §2.4 required `Users._id`) for unauthenticated `website_form` leads (`api-contract.md` §B11 #1).<br>2. Existing archived-company `Contact` on `identify` (`§B11 #3`) and multi-campaign attribution tie-break (`§B11 #4`). |
-| **TASK-007, TASK-009, TASK-012, TASK-014** (`Stages 6, 7, 10, 11`) | **Clarification needed** on Sales Manager scope edge cases | Whether Sales Manager `ownerId = self` / `assignedTo = self` is included in Team scope (`T`), and whether `Activities` / `Tasks` include unassigned pool (`auth-matrix.md` §§1–2; `api-contract.md` §B11 #2, #7). |
-| **TASK-011** (`Stage 9`: Campaigns) | **Clarification needed** on snapshot refresh & draft deletion | `CampaignAccounts.companyNameSnapshot` refresh when active `Company.name` changes (`database-schema.md` §2.7) and Draft-only `DELETE /api/campaigns/:id` rule (`api-contract.md` §B11 #6). |
+| **TASK-010** (`Stage 8`: Public Tracking Identify) | Unblocked by approved decisions B1 and B3; implemented | Website-form `Leads.createdBy` is null; archived-company returning visitors are stored unlinked and unscored. Campaign tie-break B4 is applied in TASK-011 with campaign attribution. |
+| **TASK-007, TASK-009, TASK-012, TASK-014** (`Stages 6, 7, 10, 11`) | Unblocked by approved decision B2 | Sales Manager self-owned Companies/Leads are included in Team scope; Activities follow company visibility; Tasks include the manager and direct reports. |
+| **TASK-011** (`Stage 9`: Campaigns) | Unblocked by approved decision B6 | Refresh `CampaignAccounts.companyNameSnapshot` on Company rename; permit deletion only for Draft campaigns with no attributed Leads. |
 
 ---
 
@@ -261,7 +261,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
   - Validate optional `contactId` belongs to the same active `companyId`; keep `companyId`, `createdBy`, `convertedAt`, `notes`, and `campaignId` server-controlled. Reject `campaignId` in every client payload and do not persist it in this task; TASK-011 adds attribution.
   - Support statuses New, Contacted, Qualified, Proposal, Negotiation, Converted, Lost. Converted and Lost are final; only Admin or an in-scope Sales Manager may reopen. Set `convertedAt` on entry to Converted and clear it when an authorized user reopens from Converted.
   - Notes are embedded in `Lead.notes`; server sets authorId and createdAt; preserve deleted-user display behavior for historical author references.
-  - When a Lead is newly assigned, persist `lead_assigned` Notification for the new assignee. On status change, persist `lead_status_changed` Notifications for the assigned user (if any) and their relevant Sales Manager (when assignee is a Sales Rep).
+  - When a Lead is newly assigned, persist `lead_assigned` Notification for the new assignee only when the assignee is not the user performing the assignment. On status change, persist `lead_status_changed` Notifications for the assigned user (if any) and their relevant Sales Manager (when assignee is a Sales Rep), excluding the user who changed the status while still notifying their relevant Sales Manager. Never notify an actor about their own action.
   - Notification persistence participates in the same MongoDB transaction as the corresponding Lead create/assignment/status mutation. The notification service accepts an optional session. Socket.IO `notification:new` is emitted only after the transaction successfully commits; aborted transactions emit nothing. Preserve existing callers that do not supply a session.
   - Do not create Activity or Task models, routes, collections, or stubs. Do not add campaign attribution or campaign target checks.
 - **Testing requirements:** Unit + Supertest/replica-set integration tests for all endpoints; G/T+P/O scope isolation; archived-company hiding; same-company contact validation; assignment authorization and no-op reassignment; all final-status transitions/reopen roles; convertedAt behavior; note author integrity; notification persistence rollback with Lead rollback; socket event emitted once after commit and never on abort; notification service backward compatibility without session; rejection of campaignId and unknown fields.
@@ -271,23 +271,23 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 
 ### Stage 8 — Visitor tracking and intent scoring
 
-#### `TASK-010` [PARTIALLY BLOCKED]: Public demo tracking endpoints, metadata allowlist, U-12 matching, backfill, and once-per-company scoring (`B4`, `B5`)
+#### `TASK-010`: Public demo tracking endpoints, metadata allowlist, U-12 matching, backfill, and once-per-company scoring (`B3`, `B4`, `B5`)
 - **Objective:** Implement unauthenticated public tracking (`POST /api/public/tracking/events` and `POST /api/public/tracking/identify`), event metadata key allowlist validator, idempotency conflict handling, U-12 domain matching, `visitorId` backfill, atomic once-per-company intent scoring, and lead routing.
-- **Dependencies:** `TASK-007`, `TASK-008`, `TASK-009`, `TASK-011` (Campaign attribution & enquiry target claim), `TASK-013` (`high_intent`, `lead_assigned`, `ownerless_website_lead`, `campaign_target_reached` notifications), **AND schema/supervisor clarification of `Leads.createdBy` for unauthenticated `website_form` leads (`§B11 #1`)**.
-- **Relevant documents:** `docs/requirements-v1.0.md` §§1.5–1.7, 1.9, U-12; `docs/database-schema.md` §§2.2–2.6, 3.1; `docs/architecture.md` §§4–5, 7–8; `docs/api-contract.md` §§A2, B4, B5, B11 #1, #3, #4.
+- **Dependencies:** `TASK-007`, `TASK-008`, `TASK-009`, `TASK-013` (`high_intent`, `lead_assigned`, `ownerless_website_lead` notifications). B1–B4 clarifications are approved and recorded. Campaign attribution, campaign-based open-lead deduplication, enquiry counting and campaign target claims are deferred to `TASK-011`; TASK-010 must not implement them.
+- **Relevant documents:** `docs/requirements-v1.0.md` §§1.5–1.6, 1.9, U-12; `docs/database-schema.md` §§2.2–2.6, 3.1; `docs/architecture.md` §§4–5, 7–8; `docs/api-contract.md` §§A2, B5, B11 #1, #3; `docs/auth-matrix.md` §3 notification actor-suppression rule.
 - **Expected files/modules:**
   - `backend/src/validators/trackingValidators.js` (strict metadata allowlist per `eventType`)
   - `backend/src/services/scoringService.js` (atomic conditional Company update `{ _id, archivedAt: null, 'intentBreakdown.<flag>': 0 }`)
-  - `backend/src/services/trackingService.js` (idempotency, U-12 domain resolution, backfill, open-lead dedupe, post-commit notifications)
+  - `backend/src/services/trackingService.js` (idempotency, U-12 domain resolution, backfill, website-form lead routing, post-commit notifications)
   - `backend/src/controllers/trackingController.js`, `backend/src/routes/trackingRoutes.js`
 - **Acceptance criteria:**
   - `Idempotency-Key` enforces `200` on exact retry and `409 IDEMPOTENCY_CONFLICT` on canonical payload mismatch; `repeat_visit` always scores `0` and increments display counter only.
   - Raw max score is `80` (`+5`, `+10`, `+20`, `+15`, `+30`), never normalized to 100; archived companies are never scored.
   - U-12 normalizes email domain, matches oldest active `Company.domain`, or creates unowned `Prospect` (`industry`/`employeeCount`/`companySize` unset); does not deduplicate Contacts by email.
   - Backfill matches exact `visitorId` only (never merges across different `visitorId`s sharing `sessionId`).
-  - Open-lead dedupe skips duplicate Lead creation when an open Lead exists for `{ companyId, campaignId }`.
-- **Testing requirements:** Concurrency race tests (parallel duplicate `eventType` hits award points once only; parallel `Idempotency-Key` retries insert one Activity; parallel `targetReachedAt` claims notify once), U-12 domain tie-break/Prospect tests, archived-company zero-score tests, and rate-limit tests (`60/min/IP`, `30/min/visitorId`).
-- **Security considerations:** **Partially blocked** on `Leads.createdBy` resolution for unauthenticated forms (`§B11 #1`), archived-existing-Contact `identify` handling (`§B11 #3`), and multi-campaign tie-break (`§B11 #4`). Strict exact-origin CORS (`DEMO_ORIGIN`), no auth cookie, reject unknown/sensitive metadata keys.
+  - Apply the approved notification actor-suppression rule to any notifications triggered by tracking: never notify an actor about their own action; for `lead_assigned`, suppress delivery when the assignee is the actor. Public website-form submissions have no authenticated CRM actor, so this suppression does not remove their assignee notification.
+- **Testing requirements:** Concurrency race tests (parallel duplicate `eventType` hits award points once only; parallel `Idempotency-Key` retries insert one Activity), U-12 domain tie-break/Prospect tests, archived-company zero-score tests, and rate-limit tests (`60/min/IP`, `30/min/visitorId`).
+- **Security considerations:** B1, B3, and B4 are approved; implement their exact rules without reopening those decisions. Strict exact-origin CORS (`DEMO_ORIGIN`), no auth cookie, reject unknown/sensitive metadata keys.
 
 ---
 
@@ -295,7 +295,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 
 #### `TASK-011`: Campaigns CRUD, dynamic `CampaignAccounts` membership engine, reporting, and target claim (`B6`)
 - **Objective:** Implement `Campaign` and `CampaignAccount` models/indexes, role-projected Campaign endpoints, event-driven dynamic audience engine, purge-safe reporting, and atomic once-only target claim.
-- **Dependencies:** `TASK-007` (`Company`), `TASK-013` (`campaign_target_reached` notifications).
+- **Dependencies:** `TASK-007` (`Company`), `TASK-010` (website-form Leads and tracking flow), `TASK-013` (`campaign_target_reached` notifications).
 - **Relevant documents:** `docs/requirements-v1.0.md` §1.7, Addendum 1 U-04; `docs/database-schema.md` §§2.6, 2.7, 3; `docs/architecture.md` §§7–8; `docs/auth-matrix.md` §2; `docs/api-contract.md` §B6, §B11 #6.
 - **Expected files/modules:**
   - `backend/src/models/Campaign.js`, `backend/src/models/CampaignAccount.js` (partial unique `{ campaignId, companyId }` where `leftAt: null`)

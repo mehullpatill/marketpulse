@@ -1,0 +1,91 @@
+# MarketPulse — Review Log
+
+Backfilled 8 December 2026 from the current project status, approved documents, prior review evidence retained in this conversation, and the current repository. Historical per-task test counts or exact file inventories are marked unavailable rather than inferred.
+
+## TASK-001 — Backend workspace
+- **Date / commit:** 7 Dec 2026 (inferred from project sequence); `feat(backend): task-001 backend workspace` (not committed).
+- **Tests:** Replica-set/Vitest smoke test required by plan; historical file/test count not retained in project-status.md.
+- **Files:** Root `.gitignore`, `backend/package.json`, `backend/.env.example`, backend scaffold and test setup per plan; exact created-file inventory not retained.
+- **Deviations / decisions:** No AI package; approved dependency list only. **Known limitation:** expected `backend/src/jobs/` scaffold is absent (project-status.md §7); task was only partly reviewed.
+- **Approval:** No separate supervisor decision recorded.
+
+## TASK-002 — Configuration and MongoDB lifecycle
+- **Date / commit:** 7 Dec 2026 (inferred); `feat(backend): task-002 config and database` (not committed).
+- **Tests:** Unit/replica-set tests required and status says current suite passes; historical task-specific file/test count not retained.
+- **Files:** Config, DB lifecycle, timezone helper, transaction wrapper, server startup/shutdown and associated tests per plan; exact inventory not retained.
+- **Deviations / decisions:** APP_TIMEZONE defaults to Asia/Kolkata; TRUST_PROXY is environment-configured. No known deviation recorded.
+- **Approval:** Architecture and Addendum 2 decisions; no separate task-specific approval recorded.
+
+## TASK-003 — Express middleware and security
+- **Date / commit:** 7 Dec 2026 (inferred); `feat(backend): task-003 express security middleware` (not committed).
+- **Tests:** Middleware/Supertest coverage required; current suite reported passing, but historical task-specific file/test count not retained.
+- **Files:** Express app and security, CSRF, CORS, rate-limit, validation, error-handler middleware and utilities/tests per plan; exact inventory not retained.
+- **Deviations / decisions:** Public tracking is excluded from CRM CSRF and uses exact-origin CORS; no known task deviation recorded.
+- **Approval:** Approved API/security contract; no separate task-specific approval recorded.
+
+## TASK-004 — Authentication
+- **Date / commit:** 7 Dec 2026 (inferred); `feat(backend): task-004 authentication` (not committed).
+- **Tests:** Auth/seed tests required; historical task-specific file/test count not retained.
+- **Files:** User model, auth middleware/validators/service/controller/routes, Admin seed script and tests per plan; exact inventory not retained.
+- **Deviations / decisions:** **Known limitation:** configurable JWT_EXPIRES_IN still differs from the fixed one-hour contract (project-status.md §7); task remains partly reviewed.
+- **Approval:** Requirements and architecture baseline; no separate task-specific approval recorded.
+
+## TASK-005 — Admin user management
+- **Date / commit:** 7 Dec 2026 (inferred); `feat(backend): task-005 admin user management` (not committed).
+- **Tests:** User-list/approval/rejection/manager tests required; historical task-specific file/test count not retained.
+- **Files:** User validators, userAdminService, user controller/routes and tests per plan; exact inventory not retained.
+- **Deviations / decisions:** Optional dependent-record preview is absent and deferred. No other deviation recorded.
+- **Approval:** Requirements/auth matrix; no separate task-specific approval recorded.
+
+## TASK-007 — Companies
+- **Date / commit:** 7 Dec 2026 (inferred); `feat(backend): task-007 companies` (not committed).
+- **Tests:** 13 test files, 64 tests passed on Node 22 after archive/restore follow-up (project-status.md §4).
+- **Files:** Company model, validators, service, controller, routes, unit/integration tests; `backend/src/app.js`; later archive/restore service and integration-test follow-up.
+- **Deviations / decisions:** Archive/restore initially had 501 placeholders; follow-up removed them. Sales Manager self-owned records and Company rename snapshot refresh follow approved B2/B6.
+- **Approval:** Supervisor decisions B2 and B6; implementation independently reviewed per project record.
+
+## TASK-008 — Contacts
+- **Date / commit:** 8 Dec 2026 (inferred); `feat(backend): task-008 contacts` (not committed).
+- **Tests:** 15 test files, 73 tests independently passed on Node 22 (project-status.md §4).
+- **Files:** Contact model, validators, service, controller, routes, unit/integration tests; modified `companyService.js` (shared active-company helper) and `app.js`.
+- **Deviations / decisions:** Four endpoints only (list/create/get/update); Contact deletion deferred to TASK-019 after Lead and Activity models exist. No Lead deletion or placeholder cleanup logic.
+- **Approval:** Supervisor decision A4; B5 cleanup scope retained for later Contact deletion. Independently reviewed and accepted.
+
+## TASK-009 — Leads
+- **Date / commit:** 8 Dec 2026; `feat(backend): task-009 leads` (not committed).
+- **Tests:** Focused: 2 test files, 8 tests passed. Full suite independently rerun: 17 test files, 81 tests passed on Node v22.23.3; `git diff --check` passed.
+- **Files:** Lead model, validators, service, controller, routes, unit/integration tests; modified notificationService (optional transaction session and post-commit emit) and app route mount.
+- **Deviations / decisions:** No Lead DELETE, Activity, Task or campaign attribution in this task. Actor-suppression rule: no `lead_assigned` to assigning actor; no `lead_status_changed` to status-changing actor, while their relevant Sales Manager still receives it. Two concurrency concerns were explicitly excluded from v1.
+- **Approval:** User approved actor-suppression rule on 8 Dec 2026. Independently reviewed and accepted after verifying implementation and integration tests.
+
+## TASK-013 — Notifications
+- **Date / commit:** 7–8 Dec 2026 (inferred); `feat(backend): task-013 notifications` (not committed).
+- **Tests:** Current suite passes; historical task-specific test-file/test count not retained. TASK-009 additionally verified sessionless notification callers remain compatible and transaction/post-commit behavior works.
+- **Files:** Notification model, validators, service, controller, routes and tests per plan; exact historical inventory not retained. notificationService was subsequently modified in TASK-009.
+- **Deviations / decisions:** Transaction-session persistence and explicit post-commit emission were added/reviewed in TASK-009 rather than independently completed in TASK-013. Status remains partly reviewed.
+- **Approval:** Recipient-owned notification rule from approved auth matrix; TASK-009 actor-suppression rule approved by user.
+
+## TASK-015 — Socket.IO
+- **Date / commit:** 7–8 Dec 2026 (inferred); `feat(backend): task-015 socket authentication` (not committed).
+- **Tests:** Current suite passes; historical task-specific test-file/test count not retained.
+- **Files:** Socket authentication/room isolation and disconnect helper plus tests per plan; exact inventory not retained.
+- **Deviations / decisions:** **Known limitation:** missing Socket.IO Origin is still allowed, contrary to contract/architecture (project-status.md §7); task remains partly reviewed.
+- **Approval:** Architecture/API socket baseline; no separate task-specific approval recorded.
+
+---
+
+## Evidence policy
+- Do not convert a task's current full-suite pass into a historical per-task test count.
+- Do not infer exact historical file inventories where the surviving report/status does not enumerate them.
+- Future entries must include actual command output, Node version, exact test files/counts, exact created/modified files, review findings, approved deviations/decisions, and known limitations.
+- No commit or push is recorded for the tasks above.
+
+
+## TASK-010 — Public tracking and intent scoring
+- **Date / commit:** 8 Dec 2026; `feat(backend): task-010 public tracking and scoring` (not committed).
+- **Tests:** Independent full-suite run: Node v22.23.3; 19 test files, 91 tests passed, 0 failed, 0 skipped; exit code 0. `git diff --check -- backend/` passed.
+- **Files created:** `Activity.js`, `trackingValidators.js`, `scoringService.js`, `trackingService.js`, `trackingController.js`, `trackingRoutes.js`, tracking unit/integration tests. **Modified:** `backend/src/app.js`.
+- **Review fixes:** Event Activity, scoring, response snapshot and high-intent Notification persistence now share one transaction; Socket.IO emits post-commit. `occurredAt` requires timezone-qualified ISO-8601 on both public schemas. Rollback/retry and invalid-date tests added.
+- **Deviations / decisions:** Campaign attribution, campaign-based open-lead deduplication, enquiry counting and campaign target claims explicitly deferred to TASK-011. No new dependencies. No implementation deviation found in reviewed scope.
+- **Approval:** Existing approved requirements and B1–B4; independently reviewed and accepted 8 Dec 2026. No separate new product decision.
+- **Known limitations:** TASK-010 does not implement campaign behavior; no TASK-010-specific unresolved limitation identified. Commit pending.

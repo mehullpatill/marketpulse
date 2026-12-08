@@ -12,13 +12,14 @@
 | Document | Version / state | Approval |
 |---|---|---|
 | requirements-v1.0.md | v1.0 + Addenda 1 and 2 · 7 Dec 2026 | Approved |
-| database-schema.md | v1.1 · 8 Dec 2026 | Approved; includes B1 Leads.createdBy nullable change |
+| database-schema.md | v1.2 · 8 Dec 2026 | Approved; includes B5 Contact Activity cleanup only; no Lead deletion/Task cleanup rule |
 | architecture.md | Architecture baseline · 7 Dec 2026 | Approved |
 | open-unknowns.md | Updated for Addendum 2 · 7 Dec 2026 | Closed register; no open tracked unknowns |
-| auth-matrix.md | v1.2 · 8 Dec 2026 | Approved |
-| api-contract.md | v1.2 · 8 Dec 2026 | Approved |
+| auth-matrix.md | v1.3 · 8 Dec 2026 | Approved; includes notification actor-suppression rule |
+| api-contract.md | v1.4 · 8 Dec 2026 | Approved; includes notification actor-suppression rule |
 | tasks/backend-implementation-plan.md | Planning baseline · 7 Dec 2026 | Draft plan |
 | project-status.md | Current status record | Updated 8 Dec 2026 |
+| review-log.md | Evidence trail · 8 Dec 2026 | Backfilled TASK-001–005, 007–009, 013, 015; historical gaps explicitly marked |
 
 ## 3. Key decisions in force
 
@@ -42,33 +43,34 @@
 - **TASK-005 — Implemented, reviewed:** Admin list, approval, rejection and manager assignment; current backend suite passes. Optional dependents preview absent.
 - **TASK-007 — Implemented and reviewed:** Companies model, seven API routes, validation, role/scope enforcement, derived fields, owner assignment, and archive/restore follow-up. **64 tests across 13 files pass on Node 22; no 501 responses remain.**
 - **TASK-008 — Implemented and reviewed:** Contacts model, validation, role/scope enforcement, shared active-company visibility, and four endpoints (list, create, get, update). Contact deletion is deferred to the final backend step after Leads and Activities exist. **73 tests across 15 files pass on Node 22.**
-- **TASK-013 — Partly reviewed:** notification model/indexes and recipient-owned endpoints present; transaction-aware post-commit integration remains outstanding.
+- **TASK-009 — Implemented and reviewed:** Lead model, six endpoints, role/company scope, lifecycle, assignment, notes and transactional notifications. Actor-suppression verified. **81 tests / 17 files pass on Node 22.**
+- **TASK-010 — Implemented and reviewed:** public tracking/identify, U-12 matching, visitor backfill, atomic scoring (max 80), idempotency, transactional event processing and notifications. Campaign attribution/deduplication/targets deferred to TASK-011. **91 tests / 19 files pass on Node 22.**
+- **TASK-013 — Partly reviewed:** notification model/indexes and recipient-owned endpoints present; optional-session persistence and post-commit Socket.IO delivery reviewed in TASK-009/TASK-010.
 - **TASK-015 — Partly reviewed:** Socket.IO auth, personal rooms and disconnect helper present; missing Origin is still allowed.
 
-**Test evidence:** TASK-007 archive/restore follow-up: 13 test files and 64 tests passed on Node 22; no 501 responses remain. TASK-008 independently re-run: 15 test files and 73 tests passed on Node 22, exit code 0. Passing tests cover implemented code only, not unimplemented task acceptance criteria.
+**Test evidence:** TASK-007: 13 files / 64 tests; TASK-008: 15 / 73; TASK-009: 17 / 81; TASK-010 independently re-run on Node v22.23.3: 19 / 91, exit code 0. Passing tests cover implemented code only.
 
 ## 5. Current implementation state
 
-Backend code exists for TASK-001–005, TASK-007–009 (TASK-009 is next; TASK-008 is complete), TASK-013 and TASK-015. TASK-006, TASK-010–012, TASK-014 and TASK-016–018 remain unimplemented. TASK-007 archive/restore follow-up is implemented and reviewed; no 501 responses remain.
+Backend code exists for TASK-001–005, TASK-007–010, TASK-013 and TASK-015. TASK-006, TASK-011–012, TASK-014, TASK-016–019 and TASK-018 remain. TASK-007 archive/restore has no 501 placeholders.
 
 ## 6. Pending work
 
-- TASK-008 (Contacts, four endpoints) is implemented and reviewed; proceed with TASK-009 (Leads).
-- Implement remaining tasks in dependency order from tasks/backend-implementation-plan.md; run and capture actual test output at each gate.
+- TASK-010 is accepted; next: TASK-011 (Campaigns). Campaign attribution, campaign-based open-lead deduplication, enquiry counting and campaign target claims are deferred to TASK-011.
+- After TASK-011, obtain submission deadline and reassess backend stop point versus frontend/demo-website priority.
 
 ## 7. Review findings and risks
 
-- **Medium:** TASK-013 notification service does not accept a MongoDB session or expose an explicit after-commit hook; notification persistence cannot participate atomically in multi-document domain transactions.
 - **Medium:** TASK-015 allows a missing Socket.IO Origin; contract/architecture require Origin validation against configured CRM origin.
 - **Medium:** TASK-004 permits JWT_EXPIRES_IN overrides, while the approved contract fixes sliding JWT expiry at one hour.
 - **Medium:** TASK-001 expected backend/src/jobs/ scaffold is absent.
-- **Supervisor approvals recorded:** A1–A4 and B1–B7 are approved in api-contract.md v1.2 and auth-matrix.md v1.2; B1 schema change is recorded in database-schema.md v1.1.
+- **Supervisor approvals recorded:** A1–A4 and B1–B7 plus notification actor suppression are recorded in api-contract.md v1.4 and auth-matrix.md v1.3; schema decisions are recorded in database-schema.md v1.2.
 - **Dependency review:** backend/package.json dependencies are listed as Approved in architecture.md §10; no new dependency was added for TASK-007.
 - **No commit or push** has been made.
 
 ## 8. Next action
 
-Start TASK-009 (Leads).
+Commit TASK-010, then proceed to TASK-011 (Campaigns).
 
 ## 9. Update rule
 
