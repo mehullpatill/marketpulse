@@ -41,6 +41,7 @@ Use this priority order:
 ## Workflow and change control
 - Before changing anything, read the task specification, inspect relevant existing files, and state a short plan.
 - Make the smallest change that completes the task.
+- Prefer the simplest implementation that meets the acceptance criteria; no speculative abstractions, no test doubles for services that do not exist yet, and nothing outside the task.
 - Do not modify unrelated files or anything in `docs/`; if a document appears wrong, report it instead of editing it.
 - Use only dependencies marked **Approved** in the architecture dependency table. Ask before adding any other dependency.
 - Reuse existing code before creating new code.

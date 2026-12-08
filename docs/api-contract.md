@@ -1,10 +1,10 @@
 # MarketPulse — API Contract (Parts A & B)
 
-**Status:** Draft v1.1 · Parts A & B drafted · 7 December 2026  
-**Scope:** Part A (conventions, authentication, and user management) and Part B (companies, contacts, leads, activities, public demo tracking, campaigns, tasks, notifications, dashboards/analytics, and Socket.IO). Pending supervisor approval items remain explicitly unresolved.  
-**Sources of truth:** requirements-v1.0.md, database-schema.md, architecture.md, auth-matrix.md, and decisions confirmed 7 December 2026 (draft items awaiting supervisor approval are flagged inline).
+**Status:** Approved v1.2 · Parts A & B · 8 December 2026
+**Scope:** Approved API contract for Part A and Part B resource endpoints, public demo tracking, analytics, and Socket.IO.
+**Sources of truth:** requirements-v1.0.md, database-schema.md v1.1, architecture.md, auth-matrix.md v1.2, and supervisor-approved decisions A1–A4 and B1–B7 dated 8 December 2026.
 
-Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Pending supervisor approval** = project-owner proposal awaiting supervisor confirmation; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. No schema changes are authorized.
+Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.2 decisions include A1–A4 and B1–B7.
 
 ## A1. Endpoint path baseline
 
@@ -117,7 +117,7 @@ Malformed JSON is 400; validation errors for parsed requests are 422. CSRF failu
 
 ## A3. Authentication and user endpoints
 
-Persisted request fields come from Users schema. password, currentPassword, newPassword and replacementUserId (plus any proposed separate Sales Manager replacement input pending supervisor approval in §A3.13) are transport-only inputs, not persisted User fields. Role and status authorization is defined by auth-matrix.md.
+Persisted request fields come from Users schema. password, currentPassword, newPassword and replacementUserId are transport-only inputs, not persisted User fields. Role and status authorization is defined by auth-matrix.md.
 
 ### 1. Register
 - **Approved path:** POST /api/auth/register (original assessment).
@@ -239,20 +239,11 @@ Persisted request fields come from Users schema. password, currentPassword, newP
 ### 13. Delete user with replacement
 - **Approved baseline behaviour; recommendation path:** DELETE /api/users/:id.
 - **Allowed (Approved):** Admin only.
-- **Request:** `replacementUserId` (transport-only selected compatible Active replacement User ID).
-  - **Proposal (pending supervisor approval):** When deleting a `Sales Manager` requires reassigning direct reports (`Users.managerId`) or records that cannot be assigned to an `Admin` (`Companies.ownerId`, `Leads.assignedTo` per schema §§2.2, 2.4), accept a separate replacement input for an eligible Active `Sales Manager`. Exact API input field name(s), trigger conditions, and routing behavior remain pending supervisor approval; the U-02 general replacement compatibility rule (`Sales Manager` → `Sales Manager` or `Admin`) is unchanged.
+- **Request:** `replacementUserId` (transport-only selected compatible Active replacement User ID). No separate manager replacement field exists.
 - **Query:** None.
-- **Success:** 200; `data = { deletedUserId, replacementUserId, reassignedCounts }` (final response fields for any approved separate `Sales Manager` replacement input remain pending supervisor approval).
+- **Success:** 200; `data = { deletedUserId, replacementUserId, reassignedCounts }`.
 - **Errors:** 401; 403; 403 CSRF_ORIGIN_REJECTED; 404; 409 REPLACEMENT_REQUIRED; 409 LAST_ADMIN; 409 SELF_DELETE_FORBIDDEN; 409 CONFLICT if reassignment fails; 422.
-- **Approved baseline rules (requirements-v1.0.md §1.1, Addendum 1 U-02; database-schema.md §§2.1, 2.2, 2.4, 2.8, 3.1):** Admin manually selects an Active compatible replacement using the U-02 compatibility matrix (`Sales Representative` → `Sales Representative` or `Sales Manager`; `Sales Manager` → `Sales Manager` or `Admin`; `Marketing Manager` → `Marketing Manager` or `Admin`; `Admin` → another `Admin`). All assigned records requiring reassignment must be reassigned transactionally before user deletion proceeds (schema §2.8/§3 explicitly specifies user-deletion reassignment for `Tasks.assignedTo`; schema §2.1 requires an Active `Sales Manager` for `Users.managerId`, and §§2.2, 2.4 restrict `Companies.ownerId` and `Leads.assignedTo` to an Active `Sales Representative` or `Sales Manager`). Block self-deletion (`SELF_DELETE_FORBIDDEN`), deletion of the last Active Admin (`LAST_ADMIN`), and deletion when no eligible replacement exists (`REPLACEMENT_REQUIRED`).
-- **Proposed reassignment & cleanup rules (pending supervisor approval):**
-  1. `Companies.ownerId` — reassign owned companies to an eligible replacement (schema §2.2 excludes `Admin`).
-  2. `Leads.assignedTo` — reassign assigned leads to an eligible replacement (schema §2.4 excludes `Admin`).
-  3. `Tasks.assignedTo` — reassign assigned tasks to an eligible replacement (exact routing when both `replacementUserId` and a separate `Sales Manager` replacement are provided is pending confirmation).
-  4. `Users.managerId` — when deleting a `Sales Manager`, reassign each direct-report Sales Representative to an eligible Active `Sales Manager` (`Admin` is invalid for `managerId` per schema §2.1).
-  5. Historical actor references — preserve `Leads.createdBy`, `Tasks.createdBy`, and `Campaigns.createdBy` rather than reassigning them.
-  6. **Unresolved historical-reference fields (pending confirmation):** Exact user-deletion handling of `Companies.archivedBy`, `Users.approvedBy`, and `Leads.notes[].authorId` is explicitly unresolved and awaits supervisor confirmation.
-  7. **Notification cleanup (pending supervisor approval):** Delete all `Notifications` whose `recipientId` is the deleted user in the same transaction rather than transferring the user's private inbox to the replacement; notifications addressed to other users remain unchanged. (Neither `requirements-v1.0.md` nor `database-schema.md` §§2.9, 3.1 currently specifies this deletion.)
+- **Approved reassignment and cleanup rules:** Reassign `Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, and direct-report `Users.managerId` transactionally before deletion. If the target Sales Manager has direct reports, the single `replacementUserId` must identify an Active Sales Manager; do not accept a separate manager replacement field. Preserve `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId`, `Leads.createdBy`, `Tasks.createdBy`, and `Campaigns.createdBy` as historical references. When a referenced user has been deleted, API DTOs display the actor as `deleted user`. Delete the deleted user's own Notifications (`recipientId`) in the same transaction; never transfer them. Follow the approved replacement compatibility matrix for all other cases and schema role constraints for owner/assignee fields.
 - **Known limitation:** No durable audit history records the deleted user, replacement, actor or reassignment details in v1.
 
 ### 14. Preview dependent records (optional)
@@ -291,9 +282,9 @@ These are accepted known limitations, not open design questions. No schema chang
 4. No email-verification state/token fields; email change has no verification step.
 5. No durable login-attempt/lockout fields; IP rate limiting only.
 
-## A7. Part A decision status (resolved items and pending supervisor approval)
+## A7. Approved Part A decisions
 
-### Resolved Part A items
+### Resolved Part A decisions
 1. **Rate limits/proxy:** login 10/15 min/IP; register 5/hour/IP; tracking 60/min/IP and 30/min/visitorId; TRUST_PROXY environment variable controls Express proxy trust.
 2. **CSRF header/scope:** X-Requested-With: XMLHttpRequest; Origin/custom-header middleware covers every state-changing /api route including register/login, excluding only public tracking.
 3. **Validation statuses:** malformed JSON 400; parsed validation errors 422.
@@ -304,16 +295,16 @@ These are accepted known limitations, not open design questions. No schema chang
 8. **Admin user list:** all statuses included by default, newest first.
 9. **Rejection:** only Pending users may be rejected.
 10. **Last Admin:** last Active Admin cannot be demoted, disabled or deleted.
-11. **Notifications/audit:** user-management notification/audit events are not required in v1; notifications remain recipient-private. Audit history is an accepted schema limitation. (Deleted-user inbox cleanup on user deletion remains pending confirmation below.)
-12. **Authorization:** confirmed role, scope, and notification-privacy rules follow auth-matrix.md; Sales Representative Contact permissions remain pending supervisor approval (`auth-matrix.md` §§2, 5).
+11. **Notifications/audit:** user-management notification/audit events are not required in v1; notifications remain recipient-private. Audit history is an accepted schema limitation. Deleting a user's own inbox during user deletion is approved.
+12. **Authorization:** role, scope, and notification-privacy rules follow approved `auth-matrix.md` v1.2, including Sales Representative Contact permissions.
 
-### Open Part A items pending supervisor approval
-1. **Separate Sales Manager replacement input (§A3.13; also affects §§A3.10, A3.12 where they defer to deletion reassignment rules):** Proposal to use a separate replacement input for an eligible Active `Sales Manager` when deleting a `Sales Manager` requires reassigning direct reports (`Users.managerId`) or schema-restricted records (`Companies.ownerId`, `Leads.assignedTo`). Exact input field names, conditions, response fields, and routing remain unapproved; the U-02 compatibility rule is not altered.
-2. **User-deletion reassignment field list and notification cleanup (§A3.13):** Proposed direction to reassign `Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, and direct-report `Users.managerId`, preserve `Leads.createdBy`, `Tasks.createdBy`, and `Campaigns.createdBy`, and transactionally delete `Notifications` for the deleted user's `recipientId` awaits supervisor approval.
-3. **Unresolved historical-reference fields (§A3.13):** Exact deletion-time treatment of `Companies.archivedBy`, `Users.approvedBy`, and `Leads.notes[].authorId` is pending confirmation.
-4. **Sales Representative Contact permissions (`auth-matrix.md` §§2, 5):** Proposed direction (read/create/update Contacts within owned companies; delete denied) is a Recommendation pending supervisor approval.
+### Approved Part A decisions
+- **A1 — Single replacement:** Use only `replacementUserId`. If a Sales Manager with direct reports is deleted, demoted or disabled, the replacement must be an Active Sales Manager. No separate `managerReplacementId`.
+- **A2 — Reassignment and notifications:** User deletion transactionally reassigns `Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, and direct-report `Users.managerId`; delete Notifications belonging to the deleted user's inbox.
+- **A3 — Historical references:** Preserve `Companies.archivedBy`, `Users.approvedBy`, and `Leads.notes[].authorId` as historical references. API representations display `deleted user` when the referenced user no longer exists.
+- **A4 — Sales Representative Contacts:** Read, create and update Contacts within owned companies; Contact deletion denied.
 
-*(Remaining resource contracts, the Activity metadata key allowlist, public tracking, dashboards/analytics, and Socket.IO contracts follow in Part B below; unresolved Part B cross-document items are consolidated in §B11.)*
+*(Remaining resource contracts, the Activity metadata key allowlist, public tracking, dashboards/analytics, and Socket.IO contracts follow in Part B below; approved cross-document decisions are consolidated in §B11.)*
 
 ---
 
@@ -340,7 +331,7 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`, `Marketing Manager`.
 - **Data scope and ownership rules:**
   - `Admin`: Global (`G`) across active companies (or archived companies when `archived=true`).
-  - `Sales Manager`: Team + unassigned pool (`T+P`: companies owned by direct reports `Users.managerId = currentUser._id` OR `ownerId` absent/null). *(Cross-check note in §B11: `auth-matrix.md` §1 does not explicitly mention `ownerId = managerId` self-owned companies; clarify before assuming self-owned access.)*
+  - `Sales Manager`: Team + unassigned pool (`T+P`: companies owned by direct reports or the manager themself, plus companies with ownerId absent/null).
   - `Sales Representative`: Own (`O`: `ownerId = currentUser._id`, active only).
   - `Marketing Manager`: Read across all active companies (`R`, including `intentScore`, `intentTier`, and `intentBreakdown`; active only).
 - **Request parameters and body:**
@@ -360,7 +351,7 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
 - **Data scope and ownership rules:**
   - `Admin`: May set `ownerId` to any Active `Sales Representative` or `Sales Manager`, or omit/`null` (ownerless).
-  - `Sales Manager`: May set `ownerId` to an Active `Sales Representative` in their team (or omit/`null` for pool; assigning to self pending §B11 clarification).
+  - `Sales Manager`: May set `ownerId` to an Active `Sales Representative` in their team or an Active `Sales Manager` (including self), or omit/`null` for pool.
   - `Sales Representative`: Server forces `ownerId = currentUser._id`; rejecting client-supplied different `ownerId` (`403 FORBIDDEN` or `422 VALIDATION_ERROR`).
 - **Request parameters and body:**
   - Body: `name` (required, trimmed non-empty, max 200), `domain` (optional string, normalized lowercase hostname), `industry` (optional enum), `website` (optional HTTP/HTTPS URL), `ownerId` (optional/scoped ObjectId or null), `location` (optional string), `employeeCount` (optional positive integer), `annualRevenue` (optional non-negative decimal), `accountStatus` (optional `Prospect`|`Customer`|`Inactive`, default `Prospect`).
@@ -369,7 +360,7 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **Error responses:** `400`; `401`; `403 FORBIDDEN` / `403 ACCOUNT_NOT_ACTIVE` / `403 CSRF_ORIGIN_REJECTED`; `409 CONFLICT` (invalid/inactive/ineligible `ownerId`); `422 VALIDATION_ERROR`.
 - **Business rules:** Server derives and stores `companySize` from `employeeCount` (`<50` = `Small`, `50–249` = `Medium`, `>=250` = `Large`; absent if `employeeCount` absent). Initializes `intentScore = 0` and zeroed `intentBreakdown`.
 - **Database operations:** Validate `ownerId` in `Users` (`status: 'Active'`, `role` in `['Sales Representative', 'Sales Manager']`); insert into `Companies`; synchronously evaluate active `Campaigns` matching `audienceCriteria` and insert `CampaignAccounts` (`joinedAt = now`, `companyNameSnapshot = company.name`, `leftAt = null`) per `architecture.md` §7.
-- **Transactional:** Recommended when creating company + initial `CampaignAccounts` entries (or transactional company insert + idempotent audience recomputation service per `architecture.md` §§7–8).
+- **Transactional:** **Yes (Required)** — Company creation and initial CampaignAccounts membership recomputation share one MongoDB transaction.
 - **Security & idempotency:** CSRF Origin + `X-Requested-With` required; not idempotent (non-unique company `name`/`domain` allowed).
 
 ### 3. Get company detail
@@ -396,15 +387,15 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
 - **Data scope and ownership rules:**
   - `Admin`: `G` (active companies only).
-  - `Sales Manager`: `T+P` (active companies only).
+  - `Sales Manager`: `T+P` (active companies owned by direct reports or self, plus unassigned pool).
   - `Sales Representative`: `O` (`ownerId = currentUser._id`, active companies only).
 - **Request parameters and body:** Path `:id`. Body (at least one allowed field): `name`, `domain`, `industry`, `website`, `location`, `employeeCount` (nullable to clear), `annualRevenue`, `accountStatus`.
 - **Validation rules:** Reject `ownerId` (use dedicated ownership assignment endpoint #5), `companySize`, `intentScore`, `intentBreakdown`, `archivedAt`, `archivedBy`, `purgeEligibleAt`, and unknown keys (`422 VALIDATION_ERROR`). Reject updates on archived companies (`404 NOT_FOUND` / `409 CONFLICT` if already archived).
 - **Success response:** `200`; `{ success: true, data: { company: CompanyDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404`; `409 CONFLICT`; `422`.
-- **Business rules:** Recompute `companySize` whenever `employeeCount` changes (unset `companySize` if `employeeCount` cleared). If `industry`, `location`, or `companySize` changes, synchronously recompute dynamic `CampaignAccounts` membership across active campaigns (`architecture.md` §7). *(Pending clarification in §B11: refresh policy for `CampaignAccounts.companyNameSnapshot` when `Company.name` changes while active.)*
+- **Business rules:** Recompute `companySize` whenever `employeeCount` changes (unset `companySize` if `employeeCount` cleared). If `industry`, `location`, or `companySize` changes, synchronously recompute dynamic `CampaignAccounts` membership across active campaigns (`architecture.md` §7). When `Company.name` changes, refresh active `CampaignAccounts.companyNameSnapshot` values in the same transaction.
 - **Database operations:** Update `Companies`; recompute affected active `Campaigns` and update/insert `CampaignAccounts` (`leftAt` / `joinedAt`).
-- **Transactional:** Recommended when updating audience-relevant fields + `CampaignAccounts` (`architecture.md` §§7–8).
+- **Transactional:** **Yes (Required)** — Company update and active CampaignAccounts snapshot refresh/audience membership recomputation share one MongoDB transaction.
 - **Security & idempotency:** CSRF required; idempotent for identical field values.
 
 ### 5. Assign or unassign company owner
@@ -413,9 +404,9 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **Allowed roles:** `Admin`, `Sales Manager`. (`Sales Representative`, `Marketing Manager`: `403 FORBIDDEN` per `auth-matrix.md` §2 "Assign company owner").
 - **Data scope and ownership rules:**
   - `Admin`: `G` (active companies; may set `ownerId` to any Active `Sales Representative` or `Sales Manager`, or `null` to move to unassigned pool).
-  - `Sales Manager`: `T+P` (active companies in manager's team or unassigned pool; may set `ownerId` to an Active `Sales Representative` in their team — assigning to self pending §B11 clarification — or `null` to unassign).
+  - `Sales Manager`: `T+P` (active companies owned by direct reports or self, plus unassigned pool; may assign owner to an eligible Active Sales Representative or Sales Manager, including self, or `null`).
 - **Request parameters and body:** Path `:id`. Body: `{ ownerId: ObjectId | null }`.
-- **Validation rules:** Validate Company ObjectId and `ownerId` (ObjectId or `null`); verify target `ownerId` user is `Active` and has role `Sales Representative` or `Sales Manager` (and within Manager's team when caller is Sales Manager).
+- **Validation rules:** Validate Company ObjectId and `ownerId` (ObjectId or `null`); verify target `ownerId` user is Active and has role Sales Representative or Sales Manager (within the manager's team or the manager themself when caller is Sales Manager).
 - **Success response:** `200`; `{ success: true, data: { company: CompanyDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404`; `409 CONFLICT` (archived company or ineligible/inactive target owner); `422`.
 - **Business rules:** Server enforces allowed owner roles (`database-schema.md` §2.2, `auth-matrix.md` §4). Note: assigning company owner does not automatically rewrite existing `Leads.assignedTo` unless explicitly handled separately.
@@ -427,7 +418,7 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **HTTP method and route:** `DELETE /api/companies/:id` *(Recommendation path; implements `requirements-v1.0.md` §1.2 "Company deletion is an archive operation first")*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`. (`Sales Representative`, `Marketing Manager`: `403 FORBIDDEN` per `auth-matrix.md` §2).
-- **Data scope and ownership rules:** `Admin`: `G` (active companies); `Sales Manager`: `T+P` (active companies).
+- **Data scope and ownership rules:** Admin: G (active companies); Sales Manager: T+P (active companies owned by direct reports or the manager themself, plus unassigned pool).
 - **Request parameters and body:** Path `:id`. Body/query: None.
 - **Validation rules:** Validate ObjectId; reject if already archived (`409 CONFLICT`) or out of scope (`404 NOT_FOUND`).
 - **Success response:** `200`; `{ success: true, data: { companyId, archivedAt, archivedBy, purgeEligibleAt } }` (or `204`; returning archive metadata `200` aids UI confirmation).
@@ -441,7 +432,7 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 - **HTTP method and route:** `POST /api/companies/:id/restore` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`. (`Sales Representative`, `Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** `Admin`: `G` (archived companies); `Sales Manager`: `T+P` (archived companies whose `ownerId` is direct report or unassigned).
+- **Data scope and ownership rules:** `Admin`: `G` (archived companies); `Sales Manager`: `T+P` (archived companies whose ownerId is a direct report, the manager themself, or unassigned).
 - **Request parameters and body:** Path `:id`. Body/query: None.
 - **Validation rules:** Validate ObjectId; company must exist, be archived (`archivedAt != null`), and `now <= purgeEligibleAt` (within 30-day retention window).
 - **Success response:** `200`; `{ success: true, data: { company: CompanyDTO } }`.
@@ -457,17 +448,17 @@ Schema reference: `database-schema.md` §2.2. Authorization reference: `auth-mat
 
 Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-matrix.md` §§1–2, 5.
 
-> **Pending supervisor approval dependency (`auth-matrix.md` §§2, 5):** Sales Representative Contact permissions (`O: read/create/update within owned companies; deletion denied`) are a **Recommendation** awaiting supervisor confirmation because `requirements-v1.0.md` §1.3 does not explicitly define role-level Contact permissions.
+**Approved (A4):** Sales Representatives may read, create and update Contacts within owned companies; Contact deletion is denied.
 
 ### 1. List contacts
 - **HTTP method and route:** `GET /api/contacts` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative` *(pending supervisor approval)*, `Marketing Manager`.
+- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`, `Marketing Manager`.
 - **Data scope and ownership rules:**
   - Only contacts belonging to **active** companies (`Company.archivedAt: null`).
   - `Admin`: `G`.
   - `Sales Manager`: `T+P` (contacts of companies in manager's team or unassigned pool).
-  - `Sales Representative` *(Pending supervisor approval)*: `O` (contacts of companies where `company.ownerId = currentUser._id`).
+  - `Sales Representative`: `O` (contacts of companies where `company.ownerId = currentUser._id`).
   - `Marketing Manager`: `R` (all contacts of active companies, including related company intent summary/breakdown).
 - **Request parameters and body:**
   - Query: `page`, `pageSize` (default 20, max 100), `sortBy` (`firstName`, `lastName`, `email`, `createdAt`, `updatedAt`), `sortOrder` (`asc`|`desc`), `q` (search `firstName`/`lastName`/`email`/`jobTitle`), `companyId` (optional Company ObjectId filter).
@@ -482,8 +473,8 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 ### 2. Create contact
 - **HTTP method and route:** `POST /api/contacts` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative` *(pending supervisor approval)*. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and within caller's scope (`Admin`: G; `Sales Manager`: T+P; `Sales Representative`: owned company `company.ownerId = currentUser._id` — *pending supervisor approval*).
+- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
+- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and within caller's scope (`Admin`: G; `Sales Manager`: T+P; `Sales Representative`: owned company `company.ownerId = currentUser._id` ).
 - **Request parameters and body:**
   - Body: `companyId` (required ObjectId), `firstName` (required, trim, non-empty, max 100), `lastName` (optional, max 100), `email` (optional, valid email, trim/lowercase), `phone` (optional, normalized international format), `jobTitle` (optional, max 120).
 - **Validation rules:** Reject unknown keys and reject client-supplied `visitorId` on CRM create (`visitorId` is reserved for demo-website visitor identity flow; mark immutability as **Recommendation**). Validate email format and international phone format without assuming a single country code.
@@ -497,8 +488,8 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 ### 3. Get contact detail
 - **HTTP method and route:** `GET /api/contacts/:id` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative` *(pending supervisor approval)*, `Marketing Manager`.
-- **Data scope and ownership rules:** Parent company must be active (`archivedAt: null`) and within caller's role scope (`Admin`: G; `Sales Manager`: T+P; `Sales Rep`: O [pending approval]; `Marketing Manager`: R, including related company intent breakdown).
+- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`, `Marketing Manager`.
+- **Data scope and ownership rules:** Parent company must be active (`archivedAt: null`) and within caller's role scope (`Admin`: G; `Sales Manager`: T+P; `Sales Rep`: O; `Marketing Manager`: R, including related company intent breakdown).
 - **Request parameters and body:** Path `:id`.
 - **Validation rules:** Validate ObjectId `:id`.
 - **Success response:** `200`; `{ success: true, data: { contact: ContactDTO } }` (with related company intent summary/breakdown for `Marketing Manager`).
@@ -511,8 +502,8 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 ### 4. Update contact
 - **HTTP method and route:** `PATCH /api/contacts/:id` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative` *(pending supervisor approval)*. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Parent company must be active (`archivedAt: null`) and within caller's scope (`G`, `T+P`, or `O` [pending approval]).
+- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
+- **Data scope and ownership rules:** Parent company must be active (`archivedAt: null`) and within caller's scope (`G`, `T+P`, or `O`).
 - **Request parameters and body:** Path `:id`. Body (at least one allowed field): `firstName`, `lastName`, `email`, `phone`, `jobTitle`.
 - **Validation rules:** Reject `companyId` changes (immutable after creation to preserve `Lead.contactId` same-company integrity — **Recommendation**), reject `visitorId` changes, reject unknown keys (`422`).
 - **Success response:** `200`; `{ success: true, data: { contact: ContactDTO } }`.
@@ -525,14 +516,14 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 ### 5. Delete contact (with lead reassignment)
 - **HTTP method and route:** `DELETE /api/contacts/:id` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`. (`Marketing Manager`: `403 FORBIDDEN`; `Sales Representative`: **`403 FORBIDDEN` under Recommendation pending supervisor approval** in `auth-matrix.md` §§2, 5).
+- **Allowed roles:** `Admin`, `Sales Manager`. (`Marketing Manager`: `403 FORBIDDEN`; `Sales Representative`: `403 FORBIDDEN` (Contact deletion denied by approved A4)).
 - **Data scope and ownership rules:** Parent company must be active (`archivedAt: null`) and within `Admin` (`G`) or `Sales Manager` (`T+P`) scope.
 - **Request parameters and body:** Path `:id`. Optional Body: `{ replacementContactId?: ObjectId }` (required whenever any `Leads` document references `contactId = :id`).
 - **Validation rules:** Validate ObjectId `:id` and optional `replacementContactId`; `replacementContactId` must differ from `:id` and belong to the **same `companyId`** (`replacement.companyId === contact.companyId`).
 - **Success response:** `200`; `{ success: true, data: { deletedContactId, replacementContactId: replacementContactId || null, reassignedLeadCount } }`.
 - **Error responses:** `400`; `401`; `403 FORBIDDEN` (Sales Rep/Marketing Manager); `404 NOT_FOUND`; `409 REPLACEMENT_REQUIRED` / `409 CONFLICT` (leads reference this contact and `replacementContactId` is missing, invalid, belongs to a different company, or no other contact exists in the same company); `422`.
-- **Business rules (`requirements-v1.0.md` §1.3, `database-schema.md` §§2.3, 3.1):** A contact cannot be deleted while leads reference it; associated leads must first be reassigned to another contact belonging to the same company. Block deletion if no eligible same-company replacement contact exists. *(Cross-check note in §B11: `database-schema.md` §3.1 specifies Lead reassignment only and does not specify `Activities.contactId` handling on Contact deletion; Recommendation is to nullify `Activities.contactId = null` in the same transaction.)*
-- **Database operations:** Check `Leads` (`{ contactId: :id }`); if count > 0, validate replacement `Contact` has identical `companyId`, update `Leads` (`{ contactId: :id }` → `{ $set: { contactId: replacementContactId } }`), clear `Activities.contactId` (**Recommendation**), and delete `Contact`.
+- **Approved (B5):** A contact cannot be deleted while leads reference it; associated leads must first be reassigned to another contact belonging to the same company. In the same transaction, set referencing `Activities.contactId = null` before deleting the Contact. Block deletion if no eligible same-company replacement contact exists.
+- **Database operations:** Check `Leads` (`{ contactId: :id }`); if count > 0, validate replacement `Contact` has identical `companyId`, update `Leads` (`{ contactId: :id }` → `{ $set: { contactId: replacementContactId } }`), set `Activities.contactId = null` (approved B5), and delete `Contact`.
 - **Transactional:** **Yes (Required)** — multi-document MongoDB transaction (`architecture.md` §8).
 - **Security & idempotency:** CSRF required; second delete returns `404 NOT_FOUND`.
 
@@ -549,10 +540,10 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Data scope and ownership rules:**
   - Parent Company must be active (`archivedAt: null`).
   - `Admin`: `G`.
-  - `Sales Manager`: `T+P` (leads assigned to direct reports `Users.managerId = currentUser._id` OR unassigned pool `assignedTo` absent/null). *(Self-assigned manager leads pending §B11 clarification.)*
+  - `Sales Manager`: `T+P` (leads assigned to direct reports or the manager themself, plus unassigned pool `assignedTo` absent/null).
   - `Sales Representative`: `O` (`assignedTo = currentUser._id`; never unassigned pool).
 - **Request parameters and body:**
-  - Query: `page`, `pageSize` (default 20, max 100), `sortBy` (`title`, `status`, `estimatedValue`, `expectedCloseDate`, `createdAt`, `updatedAt`), `sortOrder` (`asc`|`desc`), `q` (search `title`), `status` (`New`|`Contacted`|`Qualified`|`Proposal`|`Negotiation`|`Converted`|`Lost`), `companyId`, `contactId`, `assignedTo` (Admin/Sales Manager within scope), `unassigned` (`true`|`false`, Admin/Sales Manager only), `source` (`website_form`|`campaign`|`referral`|`manual`|`other`), `campaignId` (**Recommendation — Admin only:** reject `campaignId` filtering and omit campaign attribution details for Sales roles per `auth-matrix.md` §2 line 43; see §B11 #7).
+  - Query: `page`, `pageSize` (default 20, max 100), `sortBy` (`title`, `status`, `estimatedValue`, `expectedCloseDate`, `createdAt`, `updatedAt`), `sortOrder` (`asc`|`desc`), `q` (search `title`), `status` (`New`|`Contacted`|`Qualified`|`Proposal`|`Negotiation`|`Converted`|`Lost`), `companyId`, `contactId`, `assignedTo` (Admin/Sales Manager within scope), `unassigned` (`true`|`false`, Admin/Sales Manager only), `source` (`website_form`|`campaign`|`referral`|`manual`|`other`), `campaignId` (all roles may filter; results remain restricted to leads already visible to caller, approved B7).
 - **Validation rules:** Strict query allowlist; return `403 FORBIDDEN` if Sales Rep passes `unassigned=true` or another `assignedTo`.
 - **Success response:** `200`; `{ success: true, data: { items: [LeadDTO] }, meta: { pagination } }` (omit `notes` array from list summaries or include concise note count — **Recommendation**).
 - **Error responses:** `401`; `403`; `422`.
@@ -567,13 +558,13 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
 - **Data scope and ownership rules:**
   - Target `companyId` must be active (`archivedAt: null`) and within caller's scope (`Admin`: G; `Sales Manager`: T+P; `Sales Representative`: owned company `company.ownerId = currentUser._id`).
-  - `assignedTo`: `Admin` may set any Active Sales Rep or Sales Manager, or omit (`null`); `Sales Manager` may set an Active Sales Rep in their team (or omit for pool; self-assignment pending §B11 clarification); `Sales Representative` has `assignedTo` forced server-side to `currentUser._id`.
+  - `assignedTo`: `Admin` may set any Active Sales Rep or Sales Manager, or omit (`null`); `Sales Manager` may set an Active Sales Rep in their team or an Active Sales Manager (including self), or omit for pool; `Sales Representative` has `assignedTo` forced server-side to `currentUser._id`.
 - **Request parameters and body:**
   - Body: `title` (required, max 200), `companyId` (required ObjectId), `contactId` (optional ObjectId), `assignedTo` (optional/scoped ObjectId or null), `status` (optional, default `New`, allowed non-final or `New` — **Recommendation**: initial status defaults to `New`), `estimatedValue` (optional decimal >= 0, default `0`), `currency` (optional 3-letter uppercase ISO 4217 code), `expectedCloseDate` (optional ISO date), `source` (optional enum `campaign`|`referral`|`manual`|`other` — `website_form` reserved for public demo endpoint, **Recommendation**).
 - **Validation rules:** Reject client-supplied `createdBy`, `campaignId` (per `architecture.md` §3: never trust client-supplied campaign attribution), `convertedAt`, `notes` (or accept initial note only via dedicated endpoint), and unknown keys (`422`). If `contactId` is supplied, verify `contact.companyId === lead.companyId`. Verify `assignedTo` user is `Active` and role is `Sales Representative` or `Sales Manager`.
 - **Success response:** `201`; `{ success: true, data: { lead: LeadDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404` (company/contact missing, archived, or out of scope); `409 CONFLICT` (`contact.companyId !== lead.companyId` or ineligible `assignedTo`); `422`.
-- **Business rules:** Server sets `createdBy = currentUser._id`. If `status === 'Converted'`, set `convertedAt = now`. After DB commit, if `assignedTo` is set (and differs from creator or per notification rule), persist and emit `lead_assigned` Notification to `assignedTo`.
+- **Business rules:** Server sets `createdBy = currentUser._id` for authenticated lead creation; public unauthenticated website_form leads set `createdBy = null` (approved B1). If `status === 'Converted'`, set `convertedAt = now`. After DB commit, if `assignedTo` is set (and differs from creator or per notification rule), persist and emit `lead_assigned` Notification to `assignedTo`.
 - **Database operations:** Validate `Company`, optional `Contact`, optional `assignedTo` `User`; insert `Lead`; insert `Notification` (`lead_assigned`) if assigned.
 - **Transactional:** No for basic create (persist `Notification` after commit and emit Socket.IO `notification:new`).
 - **Security & idempotency:** CSRF required.
@@ -614,7 +605,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **HTTP method and route:** `PATCH /api/leads/:id/assign` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`. (`Sales Representative`, `Marketing Manager`: `403 FORBIDDEN` per `auth-matrix.md` §2 "Assign company owner / lead assignee").
-- **Data scope and ownership rules:** Parent company active; `Admin`: `G` (may assign to any Active Sales Rep or Sales Manager, or `null` to unassign); `Sales Manager`: `T+P` (may assign to an Active Sales Rep in their team — self-assignment pending §B11 — or `null`).
+- **Data scope and ownership rules:** Parent company active; Admin: G (may assign to any Active Sales Rep or Sales Manager, or null); Sales Manager: T+P (may assign to an Active Sales Rep in their team or an Active Sales Manager including self, or null).
 - **Request parameters and body:** Path `:id`. Body: `{ assignedTo: ObjectId | null }`.
 - **Validation rules:** Validate ObjectIds; verify `assignedTo` user (when non-null) is `Active` and role is `Sales Representative` or `Sales Manager` (and within Manager's team).
 - **Success response:** `200`; `{ success: true, data: { lead: LeadDetailDTO } }`.
@@ -647,9 +638,9 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Validation rules:** Validate ObjectId `:id`.
 - **Success response:** `204` (or `200` with `{ deletedLeadId }`).
 - **Error responses:** `401`; `403`; `404`; `422`.
-- **Business rules:** *(Recommendation noted in §B11: `database-schema.md` §3.1 does not state how optional `Tasks.leadId` behaves on Lead deletion; clear `Tasks.leadId = null` on linked tasks inside the same transaction so tasks remain attached to their required `companyId` without dangling `leadId` references.)*
+- **Approved (B5):** On Lead deletion, set `Tasks.leadId = null` for linked tasks in the same transaction; Tasks remain attached to their required companyId.
 - **Database operations:** Update referencing `Tasks` (`{ leadId: :id }` → `$set: { leadId: null }`); delete `Lead`.
-- **Transactional:** **Yes (Recommended)** — multi-document transaction across `Tasks` and `Leads`.
+- **Transactional:** **Yes (Required)** — clear referencing Tasks.leadId and delete the Lead in one MongoDB transaction.
 - **Security & idempotency:** CSRF required; second delete returns `404`.
 
 ---
@@ -679,7 +670,7 @@ All `metadata` fields are **optional**, must be flat primitive string values (tr
 - **Data scope and ownership rules:**
   - Never return activities associated with archived companies (`Company.archivedAt != null`).
   - `Admin`: `G` (identified activities on active companies, plus optional `includeAnonymous=true` filter for unassociated events).
-  - `Sales Manager`: `T` (activities on active companies owned by direct reports `Users.managerId = currentUser._id`; note `auth-matrix.md` §2 lists `T: R`, not `T+P: R` — see §B11).
+  - `Sales Manager`: Activities on companies visible in the manager's Team scope, including companies owned by the manager; Activities follow parent-company visibility (approved B2).
   - `Sales Representative`: `O` (activities on active companies where `company.ownerId = currentUser._id`).
 - **Request parameters and body:**
   - Query: `page`, `pageSize` (default 20, max 100), `sortBy` (`occurredAt`, `createdAt`), `sortOrder` (`desc` default), `companyId`, `contactId`, `visitorId`, `eventType`, `from`, `to` (ISO dates), `includeAnonymous` (`Admin` only).
@@ -737,19 +728,20 @@ Schema references: `database-schema.md` §§2.2–2.7, 3.1. Architecture referen
 - **Validation rules:** Strict schema allowlist; validate `email` (must have valid hostname for U-12 domain extraction); reject unknown keys, oversized body, sensitive metadata.
 - **Success response:**
   - New submission: `201`; `{ success: true, data: { activityId, identified: true, leadRecorded: true | false } }` (`leadRecorded` indicates whether a new Lead was created vs skipped by open-lead campaign dedupe; omit sensitive CRM details).
+  - Returning visitor with Contact linked to an archived Company: `200`; `{ success: true, data: { activityId, identified: false, leadRecorded: false } }`; store Activity unlinked and unscored.
   - Exact retry (`Idempotency-Key` + identical canonical payload): `200` with original result.
-- **Error responses:** `400`; `409 IDEMPOTENCY_CONFLICT` (key reused with different payload); `409 CONFLICT` (if `visitorId` already belongs to a Contact whose Company is archived — see §B11); `413`; `415`; `422`; `429 RATE_LIMITED`.
+- **Error responses:** `400`; `409 IDEMPOTENCY_CONFLICT` (key reused with different payload); `413`; `415`; `422`; `429 RATE_LIMITED`. Special case: returning visitor whose Contact belongs to an archived Company receives HTTP 200 with the Activity unlinked/unscored and no Lead (approved B3).
 - **Business rules (`requirements-v1.0.md` §§1.4, 1.6, 1.7, 1.9, U-12; `database-schema.md` §§2.2–2.6, 3.1; `architecture.md` §§5, 7–8):**
   1. Enforce `Idempotency-Key` check (`200` on exact match, `409` on mismatch).
   2. **Visitor / Company resolution (`visitorId` + U-12):**
      - Lookup `Contact` by exact `visitorId` (never deduplicate/merge Contacts by `email` per U-12).
-     - If Contact exists and its Company is active → use that `Contact` and `Company` (**Recommendation:** preserve existing Contact identity and profile fields unless an explicit update policy is approved). If its Company is archived (`archivedAt != null`), do not score or create leads against the archived company (`409 CONFLICT` or record unscored activity; see §B11 #3).
+     - If Contact exists and its Company is active → use that `Contact` and `Company` (**Recommendation:** preserve existing Contact identity and profile fields unless an explicit update policy is approved). If its Company is archived (`archivedAt != null`), store the Activity unlinked and unscored, create no Lead, and return HTTP 200; do not associate it with the archived Contact or Company.
      - If no Contact exists for `visitorId`: normalize `email` domain and query active `Companies` (`archivedAt: null`, `domain: normalizedDomain`, sorted oldest first `createdAt: 1, _id: 1`). If ≥1 matches, pick oldest active company; if 0 match, create a new unowned `Prospect` Company (`name`: `companyName || normalizedDomain`, `domain: normalizedDomain`, `accountStatus: 'Prospect'`, leaving `industry`, `employeeCount`, `companySize`, and `ownerId` unset per U-12), then create `Contact` with `visitorId`.
   3. Insert `contact_form_submission` `Activity` with `idempotencyKey`.
   4. **Anonymous backfill (`database-schema.md` §2.3):** Find anonymous `Activities` matching `{ visitorId, companyId: { $exists: false } }` (never merge across different `visitorId`s even when `sessionId` matches) and set `companyId` + `contactId`.
   5. **Once-per-company atomic scoring:** Score newly identified backfilled events + `contact_form_submission` (`+30`) via atomic conditional `Company` updates (`intentBreakdown.<flag>: 0` → `1`); increment `repeatVisit` display counter for any backfilled `repeat_visit` events; mark `Activity.scorePoints` and `scoreApplied` when matched. Reevaluate dynamic `CampaignAccounts` if `intentScore` changed or a new Prospect was created.
-  6. **Campaign attribution & open-lead dedupe (`requirements-v1.0.md` §1.7):** Check active Campaigns (`status: 'Active'`) within inclusive `[startAt, endAt]` in `APP_TIMEZONE` whose current active `CampaignAccounts` include `companyId`. *(Pending tie-breaking note in §B11 if multiple active campaigns match.)* If `campaignId` resolves and an open Lead (`status` not in `['Converted', 'Lost']`) already exists for `{ companyId, campaignId }`, create no new Lead (`leadRecorded: false`).
-  7. **Lead creation & routing:** Otherwise create `Lead` (`source: 'website_form'`, `companyId`, `contactId`, `campaignId`, `assignedTo = company.ownerId` if owned else absent). *(Pending schema clarification in §B11 regarding required `Leads.createdBy` for unauthenticated `website_form` leads.)*
+  6. **Campaign attribution & open-lead dedupe (`requirements-v1.0.md` §1.7):** Check active Campaigns (`status: 'Active'`) within inclusive `[startAt, endAt]` in `APP_TIMEZONE` whose current active `CampaignAccounts` include `companyId`. When multiple active campaigns match, choose earliest startAt, then earliest createdAt (approved B4). If `campaignId` resolves and an open Lead (`status` not in `['Converted', 'Lost']`) already exists for `{ companyId, campaignId }`, create no new Lead (`leadRecorded: false`).
+  7. **Lead creation & routing:** Otherwise create `Lead` (`source: 'website_form'`, `companyId`, `contactId`, `campaignId`, `assignedTo = company.ownerId` if owned else absent). Set `Leads.createdBy = null` for this unauthenticated website_form path (approved B1).
   8. **Post-commit Notifications & Target Claim:**
      - If `intentScore` crossed from `< 70` to `>= 70`, emit `high_intent` to `company.ownerId` and relevant `Sales Manager`.
      - If new Lead created with `assignedTo`, emit `lead_assigned` to `assignedTo`; if unowned (`assignedTo` absent), emit `ownerless_website_lead` to all Active `Sales Manager`s and `Admin`s.
@@ -838,10 +830,10 @@ Schema references: `database-schema.md` §§2.6, 2.7. Authorization reference: `
 - **Request parameters and body:** Path `:id`.
 - **Validation rules:** Validate ObjectId `:id`.
 - **Success response:** `204` (or `200`).
-- **Error responses:** `401`; `403`; `404`; `409 CONFLICT` (campaign is Active/Completed or has attributed Leads / membership history); `422`.
-- **Business rules:** *(Recommendation noted in §B11: `database-schema.md` §2.6 defines no `archivedAt` field on `Campaigns`, and `requirements-v1.0.md` §1.7 requires permanent `Lead.campaignId` attribution and historical membership retention. Therefore allow hard delete only for `Draft` campaigns with zero attributed Leads and zero `CampaignAccounts` rows; transition active campaigns to `Completed` instead.)*
-- **Database operations:** Check `Leads` (`{ campaignId: :id }`) and `CampaignAccounts` (`{ campaignId: :id }`); delete `Campaign`.
-- **Transactional:** No (guarded single delete after checks, or short transaction).
+- **Error responses:** `401`; `403`; `404`; `409 CONFLICT` (campaign is not Draft or has attributed Leads); `422`.
+- **Business rules:** **Approved (B6):** Permit deletion only when status is Draft and no attributed Leads exist. CampaignAccounts rows do not independently block deletion.
+- **Database operations:** Verify Campaign status is Draft and no Lead references campaignId; then delete Campaign and its membership rows as one lifecycle operation.
+- **Transactional:** **Yes (Required)** — verify Draft status and absence of attributed Leads, then delete Campaign and its CampaignAccounts rows atomically.
 - **Security & idempotency:** CSRF required; repeat delete returns `404`.
 
 ### 6. List campaign audience membership & history
@@ -888,7 +880,7 @@ Schema reference: `database-schema.md` §2.8. Authorization reference: `auth-mat
 - **Data scope and ownership rules:**
   - Parent company must be active (`archivedAt: null`).
   - `Admin`: `G`.
-  - `Sales Manager`: `T` (`assignedTo` is one of Manager's direct reports `Users.managerId = currentUser._id`; see §B11 regarding self-assigned manager tasks).
+  - `Sales Manager`: `T` (`assignedTo` is the manager themself or one of their direct reports `Users.managerId = currentUser._id`; approved B7).
   - `Sales Representative`: `O` (`assignedTo = currentUser._id`).
 - **Request parameters and body:**
   - Query: `page`, `pageSize`, `sortBy` (`dueAt`, `status`, `createdAt`, `updatedAt`), `sortOrder` (`asc` default for `dueAt`), `q` (`title`), `status` (`Pending`|`In Progress`|`Completed`|`Overdue` filter), `companyId`, `leadId`, `assignedTo` (`Admin`/`Sales Manager` within scope), `dueFrom`, `dueTo`.
@@ -904,7 +896,7 @@ Schema reference: `database-schema.md` §2.8. Authorization reference: `auth-mat
 - **HTTP method and route:** `POST /api/tasks` *(Recommendation path)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and accessible in caller scope (`Admin`: any active company, `assignedTo` any Active user; `Sales Manager`: `assignedTo` must be a direct-report Sales Rep — self-assignment pending §B11 — and company in `T+P`; `Sales Representative`: `assignedTo` forced to `currentUser._id` and `company.ownerId = currentUser._id`).
+- **Data scope and ownership rules:** Target `companyId` must be active (`archivedAt: null`) and accessible in caller scope (`Admin`: any active company, `assignedTo` any Active user; `Sales Manager`: `assignedTo` must be self or a direct-report Sales Rep and company in `T+P`; `Sales Representative`: `assignedTo` forced to `currentUser._id` and `company.ownerId = currentUser._id`).
 - **Request parameters and body:**
   - Body: `title` (required, max 200), `description` (optional, max 2000), `companyId` (required ObjectId), `leadId` (optional ObjectId), `assignedTo` (required for Admin/Manager; ignored/forced to self for Sales Rep), `status` (optional `Pending`|`In Progress`, default `Pending`), `dueAt` (required ISO-8601 date/timestamp).
 - **Validation rules:** Reject `status: 'Overdue'` (`422`), `completedAt`, `createdBy`, and unknown keys. If `leadId` is present, verify `lead.companyId === task.companyId` (`database-schema.md` §2.8). Verify `assignedTo` is an Active user.
@@ -1017,7 +1009,7 @@ Requirements: `requirements-v1.0.md` §1.10, Addendum 2 U-10, U-11. Architecture
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN` per `auth-matrix.md` §2 and U-10).
 - **Data scope and ownership rules:**
   - `Admin` (`G`): All active companies and their leads/tasks.
-  - `Sales Manager` (`T`): Direct reports' (`Users.managerId = currentUser._id`) owned companies, assigned leads, and assigned tasks (plus pool summary counts where `T+P` applies to companies/leads, excluding other managers' teams; self-owned manager records pending §B11).
+  - `Sales Manager` (`T`): Direct reports' (`Users.managerId = currentUser._id`) owned companies, assigned leads, and assigned tasks, plus the manager's own company/lead records and assigned tasks; pool applies only where `T+P` is specified. Exclude other managers' teams.
   - `Sales Representative` (`O`): Only companies owned by `currentUser._id` and leads/tasks assigned to `currentUser._id`.
 - **Request parameters and body:** Query: `from` (optional ISO calendar date in `APP_TIMEZONE`), `to` (optional ISO calendar date `>= from`).
 - **Validation rules:** Validate date range (`from <= to`).
@@ -1072,15 +1064,17 @@ Architecture reference: `architecture.md` §§1, 4, 6, 8, 9. Authorization refer
 
 ---
 
-## B11. Consolidated Cross-Document Open Items & Recommendations (Part B+)
+## B11. Approved Cross-Document Decisions (Part B+)
 
-In addition to the four pending supervisor approvals listed in §A7, cross-checking Part B against `requirements-v1.0.md`, `database-schema.md`, and `auth-matrix.md` surfaced the following items that must not be silently resolved during implementation:
+The following decisions are approved and replace the former open items:
 
-1. **`Leads.createdBy` on unauthenticated `website_form` leads (`database-schema.md` §2.4 vs U-12):** `database-schema.md` §2.4 requires `Leads.createdBy` (`Users._id`), yet `POST /api/public/tracking/identify` is unauthenticated (and may create an ownerless Prospect company with no `ownerId`). Needs supervisor/schema resolution (e.g., allow `createdBy` optional/null for `source: 'website_form'`, or attribute to a configured system/seed admin user ID).
-2. **`Sales Manager` self-owned records vs Team scope & `T` vs `T+P` (`auth-matrix.md` §§1–2, 4):** `database-schema.md` §§2.2, 2.4 and `auth-matrix.md` §4 permit assigning a `Sales Manager` as `Companies.ownerId` or `Leads.assignedTo`, whereas `auth-matrix.md` §1 defines Team scope (`T`) as direct reports (`Users.managerId = managerId`) + unassigned pool without explicitly including `ownerId = managerId` / `assignedTo = managerId`. Also, `auth-matrix.md` §2 specifies `T+P` for Companies/Contacts/Leads but `T` (without `+P`) for Activities and Tasks. Requires confirmation whether Sales Manager self-owned records and unassigned-pool Company Activities fall inside Team scope.
-3. **Archived existing Contact on `POST /api/public/tracking/identify` (`database-schema.md` §§2.3, 3.1 vs U-12):** Because `Contacts.visitorId` has a partial unique index and U-12 excludes archived companies, if a returning `visitorId` resolves to an existing `Contact` whose parent `Company` is currently archived, cannot score or create leads against the archived company and cannot insert a duplicate `visitorId` Contact. Requires confirmation of exact behavior (return `409` vs record unscored anonymous/unlinked activity).
-4. **Multi-campaign Lead attribution tie-breaking (`requirements-v1.0.md` §1.7, `database-schema.md` §2.4):** `Leads.campaignId` stores a single `ObjectId`. If a company matches more than one Active campaign within inclusive `[startAt, endAt]` during a `website_form` submission, tie-breaking order (e.g., oldest `startAt` or `createdAt`) is unspecified and requires confirmation.
-5. **Cascade cleanup recommendations on Contact and Lead deletion (`database-schema.md` §3.1):** Clearing `Activities.contactId = null` on Contact deletion and `Tasks.leadId = null` on Lead deletion are documented as Recommendations because `database-schema.md` §3.1 does not specify them explicitly.
-6. **`CampaignAccounts.companyNameSnapshot` refresh policy & `Campaign` deletion (`database-schema.md` §§2.6–2.7):** Refreshing `companyNameSnapshot` when an active `Company.name` is edited remains flagged as needing approval per `database-schema.md` §2.7, and restricting `DELETE /api/campaigns/:id` to `Draft` campaigns without attributed history is a Recommendation (since `Campaigns` has no `archivedAt` field).
-7. **Sales Manager `Tasks.assignedTo` & `Leads.campaignId` filter rules (`database-schema.md` §2.8, `auth-matrix.md` §2):** Clarify whether Sales Managers may assign Tasks to themselves and whether `GET /api/leads` blocks `campaignId` filtering for Sales roles to uphold `auth-matrix.md` §2 line 43.
+1. **B1 — Website-form creator:** `Leads.createdBy` is optional and null when `source = 'website_form'` creates a Lead through unauthenticated public tracking. Authenticated/manual lead creation sets `createdBy` to the authenticated user.
+2. **B2 — Sales Manager scope:** A Sales Manager's own company/lead records count as Team scope. Sales Managers may own companies and leads. Activities follow visibility of their parent company. Task scope includes the manager and their direct-report team members; unassigned tasks are not implicitly included.
+3. **B3 — Returning visitor at archived company:** Record the Activity unlinked (`companyId` and `contactId` absent/null), do not score it, create no Lead, and return HTTP 200.
+4. **B4 — Multiple matching campaigns:** Attribute to the matching campaign with earliest `startAt`; break ties by earliest `createdAt`.
+5. **B5 — Delete-reference cleanup:** On Contact deletion, set referencing `Activities.contactId = null`. On Lead deletion, set referencing `Tasks.leadId = null`.
+6. **B6 — Campaign lifecycle:** Refresh active `CampaignAccounts.companyNameSnapshot` values in the same transaction when a Company is renamed. Permit Campaign deletion only when its status is `Draft` and it has no attributed Leads.
+7. **B7 — Task assignment and lead filtering:** Sales Managers may assign Tasks to themselves and their direct-report team members. All roles may filter `GET /api/leads` by `campaignId`, but results remain restricted to leads the caller is already authorized to see.
+
+These decisions are approved for API and implementation planning. Update the corresponding schema constraints in `database-schema.md`; no additional interpretations are authorized.
 

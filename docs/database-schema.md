@@ -1,10 +1,10 @@
 # MarketPulse — Database Schema
 
-**Status:** Approved v1.0, 7 December 2026  
-**Source of truth:** `docs/requirements-v1.0.md` and `docs/open-unknowns.md`.  
+**Status:** Approved v1.1, 8 December 2026
+**Source of truth:** `docs/requirements-v1.0.md`, `docs/open-unknowns.md`, and supervisor-approved API/auth decisions A1–A4 and B1–B7 (8 December 2026).
 **Classification key:** **Verified** = explicitly stated in `docs/requirements-v1.0.md`; **Approved** = a schema/design choice explicitly confirmed in this conversation; **Assumption** = necessary interpretation not explicitly settled; **Recommendation** = proposed design choice, not a requirement; **Unknown** = must remain undecided pending the listed planning phase.
 
- > **Important:** This is the approved database schema baseline for v1.0. The U-05 field lists are approved; the activity metadata key allowlist is deferred to the API contract. U-06 is closed. U-08 to U-13 are closed by Requirements v1.0 Addendum 2. No implementation code is authorized.
+ > **Important:** This is the approved database schema baseline v1.1. It incorporates supervisor-approved API decisions B1–B7, including the nullable Leads.createdBy schema change. The U-05 field lists are approved; the activity metadata key allowlist is defined in the API contract.
 
 ## 1. Design overview and decisions
 
@@ -151,7 +151,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `expectedCloseDate` | Date | No | null | — | — | Valid date | **Approved** — U-05 field |
 | `source` | String | No | null | `website_form`, `campaign`, `referral`, `manual`, `other` | — | Must be one of the listed values when present | **Approved** — U-05 field and source enum |
 | `campaignId` | ObjectId | No | null | — | Campaigns._id | Set when a qualifying website form submission originates within the inclusive campaign date window; immutable after attribution | **Approved** — permanent campaign attribution and U-06 eligibility |
-| `createdBy` | ObjectId | Yes | authenticated user | — | Users._id | Set server-side; never trust caller-supplied creator | **Approved** — required U-05 field |
+| `createdBy` | ObjectId | No | authenticated user; null for public website_form leads | — | Users._id | Authenticated/manual lead creation sets the actor; unauthenticated website_form creation stores null. Never trust caller-supplied creator | **Approved v1.1 (B1)** — nullable only for source website_form |
 | `notes` | Array of embedded objects | No | [] | — | Each item.authorId → Users._id | Recommendation shape: `{ body, authorId, createdAt }`; body non-empty; no credentials/sensitive data | **Verified** — notes/follow-ups supported; embedded representation is **Recommendation** |
 | `convertedAt` | Date | No | null | — | — | Set when status becomes Converted; clear when an authorized user reopens the lead | **Approved** — U-05 field |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
@@ -181,7 +181,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Field | Type | Required | Default | Enum values | Reference | Validation rule | Requirement supported |
 |---|---|---:|---|---|---|---|---|
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
-| `companyId` | ObjectId | No | absent | — | Companies._id | Absent for anonymous events; when identified, reference a non-purged active company. Back-fill matching anonymous events before scoring | **Recommendation** — anonymous activity capture and identification workflow |
+| `companyId` | ObjectId | No | absent | — | Companies._id | Absent for anonymous events; when identified, reference a non-purged active company. If an existing visitor Contact belongs to an archived Company, store the returning Activity unlinked and unscored; do not create a Lead; return HTTP 200. Back-fill matching anonymous events only when the resolved Company is active | **Approved (B3)** for archived-company returning visitors; anonymous capture otherwise follows identification flow |
 | `contactId` | ObjectId | No | null | — | Contacts._id | If present, contact must belong to companyId | **Approved** — U-05 field |
 | `visitorId` | String | Conditional | null | — | Contacts.visitorId (logical match) | Required for visitor-tracked web events; opaque identifier; no sensitive data | **Verified** for visitor identification; field choice is **Recommendation** |
 | `eventType` | String | Yes | — | `homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, `contact_form_submission`, `repeat_visit` | — | Reject unknown event types; server maps event type to score value | **Verified** — scoring event types; canonical enum spelling is **Recommendation** |
@@ -237,7 +237,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on every mutation | **Recommendation** — required collection timestamps |
 
-**Campaign reporting:** An enquiry is a Lead attributed to the campaign that originated from a website contact-form submission with `source = website_form`, within the campaign date range (start and end inclusive). The campaign is eligible from the start of `startAt` through the end of `endAt`, interpreted in the single configured application timezone. A conversion is an attributed Lead with status `Converted`. Calculate current totals by aggregating retained attributed Leads; add cumulative `purgedEnquiryCount` / `purgedConversionCount` to preserve totals after company purge. If an open Lead already exists for the same company and campaign, a new form submission creates an Activity but no new Lead.
+**Campaign reporting:** When multiple active campaigns match a website_form submission, attribute the Lead to the campaign with earliest startAt, then earliest createdAt (B4). An enquiry is a Lead attributed to the campaign that originated from a website contact-form submission with `source = website_form`, within the campaign date range (start and end inclusive). The campaign is eligible from the start of `startAt` through the end of `endAt`, interpreted in the single configured application timezone. A conversion is an attributed Lead with status `Converted`. Calculate current totals by aggregating retained attributed Leads; add cumulative `purgedEnquiryCount` / `purgedConversionCount` to preserve totals after company purge. If an open Lead already exists for the same company and campaign, a new form submission creates an Activity but no new Lead.
 
 **Purge totals:** **Recommendation** — at each company purge, calculate the purged company’s attributed enquiry/conversion contribution for each affected campaign and atomically increment `Campaign.purgedEnquiryCount` and `Campaign.purgedConversionCount`. Reported campaign totals add these cumulative counters to the aggregation over retained attributed Leads.
 
@@ -262,13 +262,13 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | `_id` | ObjectId | Yes | MongoDB generated | — | — | Unique primary key |
 | `campaignId` | ObjectId | Yes | — | — | Campaigns._id | Must reference an existing campaign | **Verified** — campaign membership |
 | `companyId` | ObjectId | Yes | — | — | Companies._id | Reference may point to purged company only as historical identifier; do not cascade-delete membership row | **Verified** — history retained after purge |
-| `companyNameSnapshot` | String | Yes | Company name at join | — | — | Store readable name; preserve after company purge; refresh policy while active needs approval | **Verified** — company-name snapshot retained for reporting |
+| `companyNameSnapshot` | String | Yes | Company name at join | — | — | Store readable name; preserve after company purge; refresh all active membership snapshots in the same transaction when Company.name changes | **Approved (B6)** |
 | `joinedAt` | Date | Yes | now | — | — | Membership start timestamp | **Verified** — membership history |
 | `leftAt` | Date | No | null | — | — | null means current active membership; set when company leaves criteria or is archived | **Verified** — archive sets leftAt; dynamic audience entry/exit |
 | `createdAt` | Date | Yes | now | — | — | Immutable creation timestamp | **Recommendation** — required collection timestamps |
 | `updatedAt` | Date | Yes | now | — | — | Updated on membership changes | **Recommendation** — required collection timestamps |
 
-**Membership model:** **Recommendation** — create a new CampaignAccounts row for each distinct membership period. A company may leave and later re-enter the same campaign, so a unique index across all `campaignId + companyId` rows would incorrectly erase membership history. Enforce at most one active membership per campaign/company using a partial unique index where `leftAt: null`.
+**Membership model:** **Approved** — create a new CampaignAccounts row for each distinct membership period. A company may leave and later re-enter the same campaign, so a unique index across all `campaignId + companyId` rows would incorrectly erase membership history. Enforce at most one active membership per campaign/company using a partial unique index where `leftAt: null`.
 
 **Purge accounting:** CampaignAccounts retains the company-name snapshot and membership history. Purge-protected aggregate totals live only on Campaigns as cumulative `purgedEnquiryCount` and `purgedConversionCount`; no duplicate per-membership totals are stored.
 
@@ -358,30 +358,32 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Relationship | Cardinality | Enforcement / behaviour | Classification |
 |---|---|---|---|
 | User → Companies via ownerId | One User to zero or many Companies | Optional owner must be an Active Sales Representative or Sales Manager; ownerless company is allowed | **Approved** |
-| Sales Manager → Users via managerId | One Manager to many Sales Representatives | Each Sales Rep has exactly one manager; manager powers team dashboards and relevant-manager notifications | **Approved** |
+| Sales Manager → Users via managerId | One Manager to many Sales Representatives | Each Sales Rep has exactly one manager; manager powers team dashboards and relevant-manager notifications. Manager's own company/lead records are also in Team scope | **Approved (B2)** |
 | Company → Contacts | One Company to many Contacts | Contacts hidden on archive; deleted on company purge | **Verified** |
 | Company → Leads | One Company to many Leads | Lead companyId required; leads hidden on archive and deleted on purge | **Verified** |
-| Contact → Leads | One Contact to many Leads; Lead.contactId optional | Block contact deletion until all referencing leads are reassigned to another contact of same company | **Verified** |
-| Company → Activities | One Company to many Activities; Activities may also be anonymous | Back-fill companyId on identification; hide associated Activities while company is archived; delete them on purge | **Approved** for archive visibility; anonymous event handling is **Recommendation** |
+| Contact → Leads | One Contact to many Leads; Lead.contactId optional | Block contact deletion until all referencing leads are reassigned to another contact of same company; then set matching Activities.contactId to null in the same deletion transaction | **Verified; Activity cleanup approved (B5)** |
+| Company → Activities | One Company to many Activities; Activities may also be anonymous | Activity visibility follows parent Company visibility; hide company-linked Activities while company is archived; returning visitor events for an archived company remain unlinked and unscored | **Approved (B2, B3)** |
 | Company → CampaignAccounts | One Company to many membership periods | Set leftAt on archive; retain membership row/name snapshot on purge | **Verified** |
 | Campaign → CampaignAccounts | One Campaign to many membership periods | Dynamic audience history; at most one active row per campaign/company | **Verified** history; unique active-row index is **Recommendation** |
 | Campaign → Leads | One Campaign to many attributed Leads | Lead.campaignId is permanent once attributed | **Verified** |
 | Company → Tasks | One Company to many Tasks | Hide on archive, show on restore, delete on purge | **Verified** |
-| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required | **Approved** |
-| User → Tasks via assignedTo | One User to many Tasks | User deletion requires reassignment before deletion | **Verified** |
+| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required. On Lead deletion, set referencing Tasks.leadId to null in the same transaction | **Approved; cleanup approved (B5)** |
+| User → Tasks via assignedTo | One User to many Tasks | User deletion requires reassignment before deletion; Sales Manager task scope/assignment includes self and direct reports | **Approved (B7)** |
 | User → Notifications | One User to many Notifications | Recipient sees own notifications; durable/no TTL | **Verified** persistence; recipient reference is **Recommendation** |
-| Contact ↔ Activities | Contact may be associated with many Activities | Optional contactId; visitorId remains event context | **Recommendation** |
+| Contact ↔ Activities | Contact may be associated with many Activities | Optional contactId; clear referencing Activities.contactId to null when Contact is deleted; visitorId remains event context | **Approved (B5)** |
 
 ### 3.1 Referential integrity and delete operations
 
 MongoDB does not provide relational foreign-key constraints by default. Implement these as service-layer checks and transactional writes where supported.
 
-1. **User deletion — Verified:** Admin manually selects an Active compatible replacement; reassign all records that require reassignment first; block self-delete and deletion of the last Admin; only then delete the user. The role compatibility matrix is in requirements section 4.
-2. **Contact deletion — Verified:** Query Leads by contactId. If any exist, require reassignment to a different Contact with the same companyId. If none exists, block deletion with a clear error. The Contact is deleted only after successful reassignment.
+1. **User deletion — Approved (A1–A3):** Admin manually selects one Active compatible replacement. If a Sales Manager with direct reports is deleted, demoted or disabled, the single replacement must be an Active Sales Manager; no separate managerReplacementId exists. Reassign Companies.ownerId, Leads.assignedTo, Tasks.assignedTo and direct-report Users.managerId transactionally before deletion. Delete the user's own Notifications. Preserve Companies.archivedBy, Users.approvedBy and Leads.notes[].authorId as historical references; API DTOs render deleted user when referenced user no longer exists. Block self-delete and last Active Admin deletion/demotion/disable.
+2. **Contact deletion — Verified:** Query Leads by contactId. If any exist, require reassignment to a different Contact with the same companyId. If none exists, block deletion with a clear error. Set referencing Activities.contactId to null, then delete the Contact, in the same transaction.
 3. **Company archive — Verified:** Set archive fields and set `leftAt` on all currently active CampaignAccounts rows. Hide company, contacts, leads, tasks and associated Activities from normal queries. Anonymous Activities remain unassociated until identified; if later back-filled to an archived company, they must remain hidden and must not be scored while archived.
 4. **Company restore — Verified:** Admin or Sales Manager can restore within 30 days; clear archive fields and restore visibility of associated contacts/leads/tasks.
 5. **Company purge — Verified:** Do not purge before purgeEligibleAt (archivedAt + 30 days). Delete Company, Contacts, Activities, Tasks and Leads. Preserve CampaignAccounts rows, companyNameSnapshot, and permanent Lead campaign attribution history where it remains represented by retained campaign reporting/snapshots. Company purge job is optional and last priority.
-6. **Task reminders — Verified:** Completed tasks stop reminders immediately. The unique Notifications.dedupeKey is the proposed persisted once-per-task/date guard.
+6. **Lead deletion — Approved (B5):** Set referencing Tasks.leadId to null in the same transaction before deleting a Lead.
+7. **Campaign deletion — Approved (B6):** Delete a Campaign only when status is Draft and it has no attributed Leads.
+8. **Task reminders — Verified:** Completed tasks stop reminders immediately. The unique Notifications.dedupeKey is the proposed persisted once-per-task/date guard.
 
 ## 4. Index inventory summary
 

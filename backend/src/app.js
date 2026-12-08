@@ -6,6 +6,7 @@ import { createRateLimiters } from './middleware/rateLimit.js';
 import { applySecurityMiddleware } from './middleware/security.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createCompanyRouter } from './routes/companyRoutes.js';
+import { createContactRouter } from './routes/contactRoutes.js';
 import { createNotificationRouter } from './routes/notificationRoutes.js';
 import { createUserRouter } from './routes/userRoutes.js';
 
@@ -44,6 +45,7 @@ export function createApp(config, options = {}) {
       nowProvider: options.companyNowProvider,
     })
   );
+  app.use('/api/contacts', createContactRouter({ config }));
   app.use('/api/notifications', createNotificationRouter({ config }));
 
   if (typeof options.registerRoutes === 'function') {

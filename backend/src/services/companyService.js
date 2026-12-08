@@ -61,8 +61,7 @@ async function getManagerTeamUserIds(managerId) {
 
 /**
  * Resolve the caller's baseline company visibility filter without leaking out-of-scope records.
- * Sales Manager implements unambiguous T+P scope (direct reports + unassigned pool);
- * self-owned Sales Manager companies remain excluded pending §B11 clarification.
+ * Sales Manager T+P scope includes self-owned companies, direct reports, and the unassigned pool.
  */
 async function buildRoleScopeFilter(caller) {
   if (caller.role === 'Admin' || caller.role === 'Marketing Manager') {
@@ -70,10 +69,7 @@ async function buildRoleScopeFilter(caller) {
   }
 
   if (caller.role === 'Sales Manager') {
-    const teamIds = await getManagerTeamUserIds(caller._id);
-    if (teamIds.length === 0) {
-      return { ownerId: null };
-    }
+    const teamIds = [caller._id, ...(await getManagerTeamUserIds(caller._id))];
     return {
       $or: [{ ownerId: { $in: teamIds } }, { ownerId: null }],
     };
@@ -86,17 +82,24 @@ async function buildRoleScopeFilter(caller) {
   throw new AppError(403, ERROR_CODES.FORBIDDEN, 'You do not have permission to access companies.');
 }
 
+/**
+ * Resolve ObjectIds of active (`archivedAt: null`) companies within the caller's authorized scope.
+ * Optionally constrains the lookup to a specific `optionalCompanyId`.
+ */
+export async function getAccessibleActiveCompanyIds(caller, optionalCompanyId = undefined) {
+  const scopeFilter = await buildRoleScopeFilter(caller);
+  const clauses = [scopeFilter, { archivedAt: null }];
+  if (optionalCompanyId !== undefined && optionalCompanyId !== null) {
+    clauses.push({ _id: optionalCompanyId });
+  }
+
+  const companies = await Company.find({ $and: clauses }).select('_id').lean();
+  return companies.map((company) => company._id);
+}
+
 async function validateAssignedOwner(ownerId, caller) {
   if (ownerId === null || ownerId === undefined) {
     return null;
-  }
-
-  if (caller.role === 'Sales Manager' && String(ownerId) === String(caller._id)) {
-    throw new AppError(
-      501,
-      'NOT_IMPLEMENTED',
-      'Sales Manager self-assignment of company ownership is pending §B11 clarification.'
-    );
   }
 
   const targetUser = await User.findById(ownerId).select('role status managerId').lean();
@@ -123,15 +126,19 @@ async function validateAssignedOwner(ownerId, caller) {
   }
 
   if (caller.role === 'Sales Manager') {
-    if (
-      targetUser.role !== 'Sales Representative' ||
-      !targetUser.managerId ||
-      String(targetUser.managerId) !== String(caller._id)
-    ) {
+    const isSelf =
+      String(targetUser._id) === String(caller._id) &&
+      targetUser.role === 'Sales Manager';
+    const isTeamRep =
+      targetUser.role === 'Sales Representative' &&
+      Boolean(targetUser.managerId) &&
+      String(targetUser.managerId) === String(caller._id);
+
+    if (!isSelf && !isTeamRep) {
       throw new AppError(
         409,
         ERROR_CODES.CONFLICT,
-        'Sales Managers may only assign companies to Active Sales Representatives in their team.'
+        'Sales Managers may only assign companies to themselves or Active Sales Representatives in their team.'
       );
     }
     return targetUser._id;
@@ -245,8 +252,7 @@ function buildCompanyUpdateOperations(body) {
 
 /**
  * Factory for the Companies domain service.
- * `campaignAudienceService` is optional until TASK-011 is implemented; archive/restore
- * fail closed (501 NOT_IMPLEMENTED) when no TASK-011 service is provided.
+ * Calls `campaignAudienceService` hooks when provided.
  */
 export function createCompanyService({ campaignAudienceService = null, nowProvider = null } = {}) {
   function getNow(overrideNow) {
@@ -580,17 +586,6 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
         throw new AppError(409, ERROR_CODES.CONFLICT, 'Company is already archived.');
       }
 
-      if (
-        !campaignAudienceService ||
-        typeof campaignAudienceService.closeCompanyMemberships !== 'function'
-      ) {
-        throw new AppError(
-          501,
-          'NOT_IMPLEMENTED',
-          'Company archive requires TASK-011 campaignAudienceService to atomically close active CampaignAccounts rows.'
-        );
-      }
-
       const now = getNow(options.now);
       const purgeEligibleAt = new Date(now.getTime() + THIRTY_DAYS_MS);
 
@@ -611,11 +606,25 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
           throw new AppError(409, ERROR_CODES.CONFLICT, 'Company is already archived.');
         }
 
-        await campaignAudienceService.closeCompanyMemberships({
-          companyId: doc._id,
-          closedAt: now,
-          session,
-        });
+        if (
+          campaignAudienceService &&
+          typeof campaignAudienceService.closeCompanyMemberships === 'function'
+        ) {
+          await campaignAudienceService.closeCompanyMemberships({
+            companyId: doc._id,
+            closedAt: now,
+            session,
+          });
+        } else if (
+          campaignAudienceService &&
+          typeof campaignAudienceService.recomputeForCompany === 'function'
+        ) {
+          await campaignAudienceService.recomputeForCompany({
+            company: doc,
+            now,
+            session,
+          });
+        }
 
         return doc;
       });
@@ -659,17 +668,6 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
         );
       }
 
-      if (
-        !campaignAudienceService ||
-        typeof campaignAudienceService.recomputeForCompany !== 'function'
-      ) {
-        throw new AppError(
-          501,
-          'NOT_IMPLEMENTED',
-          'Company restore requires TASK-011 campaignAudienceService to atomically recompute active CampaignAccounts rows.'
-        );
-      }
-
       const restored = await withTransaction(async (session) => {
         const doc = await Company.findOneAndUpdate(
           {
@@ -695,11 +693,16 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
           );
         }
 
-        await campaignAudienceService.recomputeForCompany({
-          company: doc,
-          now,
-          session,
-        });
+        if (
+          campaignAudienceService &&
+          typeof campaignAudienceService.recomputeForCompany === 'function'
+        ) {
+          await campaignAudienceService.recomputeForCompany({
+            company: doc,
+            now,
+            session,
+          });
+        }
 
         return doc;
       });

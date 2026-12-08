@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../src/config/db.js';
 import { parseEnv } from '../../src/config/env.js';
@@ -13,7 +13,6 @@ import { AUTH_COOKIE_NAME } from '../../src/utils/authCookie.js';
 const CRM_ORIGIN = 'http://localhost:5173';
 const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'companies-integration-jwt-secret-1234';
-const TEST_CAMPAIGN_ACCOUNTS_COLLECTION = 'test_campaign_accounts';
 
 function buildApp(extraOptions = {}) {
   const config = parseEnv({
@@ -52,39 +51,6 @@ async function loginCookie(app, email, password = 'Password123!') {
   return raw.split(';')[0];
 }
 
-function createReplicaSetCampaignAudienceDouble({ matchingCampaignIds = [], failOn = null } = {}) {
-  return {
-    async closeCompanyMemberships({ companyId, closedAt, session }) {
-      const col = mongoose.connection.db.collection(TEST_CAMPAIGN_ACCOUNTS_COLLECTION);
-      await col.updateMany(
-        { companyId, leftAt: null },
-        { $set: { leftAt: closedAt } },
-        { session }
-      );
-      if (failOn === 'close') {
-        throw new Error('forced closeCompanyMemberships failure');
-      }
-    },
-
-    async recomputeForCompany({ company, now, session }) {
-      const col = mongoose.connection.db.collection(TEST_CAMPAIGN_ACCOUNTS_COLLECTION);
-      if (matchingCampaignIds.length > 0) {
-        const docs = matchingCampaignIds.map((campaignId) => ({
-          campaignId,
-          companyId: company._id,
-          companyNameSnapshot: company.name,
-          joinedAt: now,
-          leftAt: null,
-        }));
-        await col.insertMany(docs, { session });
-      }
-      if (failOn === 'restore') {
-        throw new Error('forced recomputeForCompany failure');
-      }
-    },
-  };
-}
-
 describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integration', () => {
   let replSet;
   let passwordHash;
@@ -109,9 +75,6 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
   beforeEach(async () => {
     await User.deleteMany({});
     await Company.deleteMany({});
-    await mongoose.connection.db
-      .collection(TEST_CAMPAIGN_ACCOUNTS_COLLECTION)
-      .deleteMany({});
   });
 
   async function seedUsers() {
@@ -628,7 +591,7 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
     ]);
   });
 
-  it('validates owner assignment roles, active status, manager team scope, and §B11 fail-closed self-assignment', async () => {
+  it('allows Sales Manager ownership, treats self-owned companies as in-team scope, and validates owner targets', async () => {
     const app = buildApp();
     const {
       admin,
@@ -643,6 +606,7 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
 
     const adminCookie = await loginCookie(app, admin.email);
     const smACookie = await loginCookie(app, smA.email);
+    const smBCookie = await loginCookie(app, smB.email);
 
     const company = await Company.create({ name: 'Assign Target', ownerId: repA1._id });
 
@@ -664,22 +628,53 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
       expect(res.status).toBe(409);
     }
 
-    // Sales Manager self-assignment fails closed (501 NOT_IMPLEMENTED) pending §B11 clarification
+    // Sales Manager may create a company owned by self and assign an in-scope company to self
+    const smSelfCreate = await request(app)
+      .post('/api/companies')
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ name: 'Manager Self Co', ownerId: smA._id.toString() });
+    expect(smSelfCreate.status).toBe(201);
+    expect(smSelfCreate.body.data.company.ownerId).toBe(smA._id.toString());
+    const selfCompanyId = smSelfCreate.body.data.company.id;
+
     const smSelfAssign = await request(app)
       .patch(`/api/companies/${company._id}/owner`)
       .set('Cookie', smACookie)
       .set(csrfHeaders())
       .send({ ownerId: smA._id.toString() });
-    expect(smSelfAssign.status).toBe(501);
+    expect(smSelfAssign.status).toBe(200);
+    expect(smSelfAssign.body.data.company.ownerId).toBe(smA._id.toString());
 
-    const smSelfCreate = await request(app)
-      .post('/api/companies')
+    // Self-owned company is within manager's T+P scope, and excluded from other managers
+    const smListSelf = await request(app)
+      .get(`/api/companies?ownerId=${smA._id}`)
+      .set('Cookie', smACookie);
+    expect(smListSelf.status).toBe(200);
+    expect(smListSelf.body.data.items.map((c) => c.id)).toContain(selfCompanyId);
+
+    const smPatchSelf = await request(app)
+      .patch(`/api/companies/${selfCompanyId}`)
       .set('Cookie', smACookie)
       .set(csrfHeaders())
-      .send({ name: 'Self Create', ownerId: smA._id.toString() });
-    expect(smSelfCreate.status).toBe(501);
+      .send({ location: 'Pune' });
+    expect(smPatchSelf.status).toBe(200);
+    expect(smPatchSelf.body.data.company.location).toBe('Pune');
 
-    // Sales Manager can unassign to pool (null)
+    const otherManagerRead = await request(app)
+      .get(`/api/companies/${selfCompanyId}`)
+      .set('Cookie', smBCookie);
+    expect(otherManagerRead.status).toBe(404);
+
+    // Sales Manager can reassign from self to direct-report Active Sales Rep or unassign (null)
+    const smReassignToRep = await request(app)
+      .patch(`/api/companies/${selfCompanyId}/owner`)
+      .set('Cookie', smACookie)
+      .set(csrfHeaders())
+      .send({ ownerId: repA1._id.toString() });
+    expect(smReassignToRep.status).toBe(200);
+    expect(smReassignToRep.body.data.company.ownerId).toBe(repA1._id.toString());
+
     const unassignRes = await request(app)
       .patch(`/api/companies/${company._id}/owner`)
       .set('Cookie', smACookie)
@@ -705,132 +700,126 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
     expect(adminAssignPending.status).toBe(409);
   });
 
-  it('fails closed (501) on archive/restore when TASK-011 campaignAudienceService is not configured', async () => {
-    const app = buildApp();
-    const { admin, repA1 } = await seedUsers();
-    const adminCookie = await loginCookie(app, admin.email);
-    const repCookie = await loginCookie(app, repA1.email);
-
-    const company = await Company.create({ name: 'Live Lifecycle Co', ownerId: repA1._id });
-
-    const repDelete = await request(app)
-      .delete(`/api/companies/${company._id}`)
-      .set('Cookie', repCookie)
-      .set(csrfHeaders());
-    expect(repDelete.status).toBe(403);
-
-    const adminDelete = await request(app)
-      .delete(`/api/companies/${company._id}`)
-      .set('Cookie', adminCookie)
-      .set(csrfHeaders());
-    expect(adminDelete.status).toBe(501);
-
-    const untouched = await Company.findById(company._id).lean();
-    expect(untouched.archivedAt).toBeNull();
-  });
-
-  it('atomically archives and restores Company + CampaignAccounts in replica-set transactions, enforcing exact 30-day window and rollback', async () => {
+  it('archives and restores companies in replica-set transactions without a campaign service, enforcing scope and 30-day retention', async () => {
     const baseTime = new Date('2026-01-01T10:00:00.000Z');
     let currentTime = baseTime;
-    const oldCampaignId = new mongoose.Types.ObjectId();
-    const activeCampaignId = new mongoose.Types.ObjectId();
-    const matchedRestoreCampaignId = new mongoose.Types.ObjectId();
+    const app = buildApp({ companyNowProvider: () => currentTime });
 
-    const app = buildApp({
-      campaignAudienceService: createReplicaSetCampaignAudienceDouble({
-        matchingCampaignIds: [matchedRestoreCampaignId],
-      }),
-      companyNowProvider: () => currentTime,
+    const { admin, smA, smB, marketing, repA1 } = await seedUsers();
+    const adminCookie = await loginCookie(app, admin.email);
+    const smACookie = await loginCookie(app, smA.email);
+    const smBCookie = await loginCookie(app, smB.email);
+    const repCookie = await loginCookie(app, repA1.email);
+    const marketingCookie = await loginCookie(app, marketing.email);
+
+    const company = await Company.create({
+      name: 'Lifecycle Co',
+      industry: 'Jewellery',
+      ownerId: smA._id,
     });
 
-    const { admin } = await seedUsers();
-    const adminCookie = await loginCookie(app, admin.email);
+    // Unauthorized roles cannot archive or restore (403); out-of-scope returns 404
+    expect(
+      (
+        await request(app)
+          .delete(`/api/companies/${company._id}`)
+          .set('Cookie', repCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/companies/${company._id}`)
+          .set('Cookie', marketingCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/companies/${company._id}`)
+          .set('Cookie', smBCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(404);
 
-    const company = await Company.create({ name: 'Lifecycle Co', industry: 'Jewellery' });
-    const col = mongoose.connection.db.collection(TEST_CAMPAIGN_ACCOUNTS_COLLECTION);
-
-    const historicalLeftAt = new Date('2025-12-01T00:00:00.000Z');
-    await col.insertMany([
-      {
-        campaignId: oldCampaignId,
-        companyId: company._id,
-        companyNameSnapshot: company.name,
-        joinedAt: new Date('2025-11-01T00:00:00.000Z'),
-        leftAt: historicalLeftAt,
-      },
-      {
-        campaignId: activeCampaignId,
-        companyId: company._id,
-        companyNameSnapshot: company.name,
-        joinedAt: new Date('2025-12-15T00:00:00.000Z'),
-        leftAt: null,
-      },
-    ]);
-
-    // Archive at baseTime
+    // Sales Manager archives own company cleanly without campaignAudienceService inside a transaction
+    const sessionSpy = vi.spyOn(mongoose, 'startSession');
     const archiveRes = await request(app)
       .delete(`/api/companies/${company._id}`)
-      .set('Cookie', adminCookie)
+      .set('Cookie', smACookie)
       .set(csrfHeaders());
     expect(archiveRes.status).toBe(200);
+    expect(sessionSpy).toHaveBeenCalledTimes(1);
+
     const expectedPurgeAt = new Date(baseTime.getTime() + 30 * 24 * 60 * 60 * 1000);
     expect(archiveRes.body.data).toEqual({
       companyId: company._id.toString(),
       archivedAt: baseTime.toISOString(),
-      archivedBy: admin._id.toString(),
+      archivedBy: smA._id.toString(),
       purgeEligibleAt: expectedPurgeAt.toISOString(),
     });
 
     // Repeat archive conflicts (409)
     const repeatArchiveRes = await request(app)
       .delete(`/api/companies/${company._id}`)
-      .set('Cookie', adminCookie)
+      .set('Cookie', smACookie)
       .set(csrfHeaders());
     expect(repeatArchiveRes.status).toBe(409);
 
-    // Active CampaignAccounts closed while historical row preserved
-    const afterArchiveRows = await col.find({ companyId: company._id }).toArray();
-    expect(afterArchiveRows).toHaveLength(2);
-    const closedOld = afterArchiveRows.find((r) => r.campaignId.equals(oldCampaignId));
-    const closedActive = afterArchiveRows.find((r) => r.campaignId.equals(activeCampaignId));
-    expect(closedOld.leftAt).toEqual(historicalLeftAt);
-    expect(closedActive.leftAt).toEqual(baseTime);
-
-    // Excluded from default reads and rejects normal updates with 409
-    expect((await request(app).get('/api/companies').set('Cookie', adminCookie)).body.data.items).toEqual([]);
-    expect((await request(app).get(`/api/companies/${company._id}`).set('Cookie', adminCookie)).status).toBe(404);
+    // Excluded from default reads and rejects normal updates/owner assignment with 409
+    expect((await request(app).get('/api/companies').set('Cookie', smACookie)).body.data.items).toEqual([]);
+    expect((await request(app).get(`/api/companies/${company._id}`).set('Cookie', smACookie)).status).toBe(404);
     expect(
       (
         await request(app)
           .patch(`/api/companies/${company._id}`)
-          .set('Cookie', adminCookie)
+          .set('Cookie', smACookie)
           .set(csrfHeaders())
           .send({ name: 'Should Not Update' })
       ).status
     ).toBe(409);
 
+    // Out-of-scope manager cannot restore (404); Rep/MM forbidden (403)
+    expect(
+      (
+        await request(app)
+          .post(`/api/companies/${company._id}/restore`)
+          .set('Cookie', smBCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .post(`/api/companies/${company._id}/restore`)
+          .set('Cookie', repCookie)
+          .set(csrfHeaders())
+      ).status
+    ).toBe(403);
+
     // Restore at exact 30-day boundary (now === purgeEligibleAt) succeeds
     currentTime = expectedPurgeAt;
     const restoreExactRes = await request(app)
       .post(`/api/companies/${company._id}/restore`)
-      .set('Cookie', adminCookie)
+      .set('Cookie', smACookie)
       .set(csrfHeaders());
     expect(restoreExactRes.status).toBe(200);
+    expect(sessionSpy).toHaveBeenCalledTimes(2);
     expect(restoreExactRes.body.data.company.archivedAt).toBeNull();
     expect(restoreExactRes.body.data.company.purgeEligibleAt).toBeNull();
 
-    // Historical closed rows preserved AND new active row added with joinedAt = currentTime
-    const afterRestoreRows = await col.find({ companyId: company._id }).toArray();
-    expect(afterRestoreRows).toHaveLength(3);
-    expect(afterRestoreRows.filter((r) => r.leftAt !== null)).toHaveLength(2);
-    const activeRestored = afterRestoreRows.find((r) => r.leftAt === null);
-    expect(activeRestored.campaignId.equals(matchedRestoreCampaignId)).toBe(true);
-    expect(activeRestored.joinedAt).toEqual(expectedPurgeAt);
+    // Company is visible in active queries again
+    const visibleAfterRestore = await request(app)
+      .get(`/api/companies/${company._id}`)
+      .set('Cookie', smACookie);
+    expect(visibleAfterRestore.status).toBe(200);
 
     // Restoring an already-active company returns 409
     const repeatRestore = await request(app)
       .post(`/api/companies/${company._id}/restore`)
-      .set('Cookie', adminCookie)
+      .set('Cookie', smACookie)
       .set(csrfHeaders());
     expect(repeatRestore.status).toBe(409);
 
@@ -850,69 +839,7 @@ describe('TASK-007 Companies CRUD, ownership assignment, archive/restore integra
       .set(csrfHeaders());
     expect(expiredRestoreRes.status).toBe(409);
     expect((await Company.findById(company._id).lean()).archivedAt).not.toBeNull();
-  });
 
-  it('rolls back both Company and CampaignAccounts cleanly when a transaction fails mid-flight', async () => {
-    const col = mongoose.connection.db.collection(TEST_CAMPAIGN_ACCOUNTS_COLLECTION);
-    const campId = new mongoose.Types.ObjectId();
-
-    const failingArchiveApp = buildApp({
-      campaignAudienceService: createReplicaSetCampaignAudienceDouble({ failOn: 'close' }),
-      companyNowProvider: () => new Date('2026-03-01T00:00:00.000Z'),
-    });
-
-    const { admin } = await seedUsers();
-    const adminCookie = await loginCookie(failingArchiveApp, admin.email);
-
-    const activeCo = await Company.create({ name: 'Rollback Archive Co' });
-    await col.insertOne({
-      campaignId: campId,
-      companyId: activeCo._id,
-      companyNameSnapshot: activeCo.name,
-      joinedAt: new Date('2026-02-01T00:00:00.000Z'),
-      leftAt: null,
-    });
-
-    const failArchiveRes = await request(failingArchiveApp)
-      .delete(`/api/companies/${activeCo._id}`)
-      .set('Cookie', adminCookie)
-      .set(csrfHeaders());
-    expect(failArchiveRes.status).toBe(500);
-
-    const afterFailedArchive = await Company.findById(activeCo._id).lean();
-    expect(afterFailedArchive.archivedAt).toBeNull();
-    expect(afterFailedArchive.archivedBy).toBeNull();
-    expect(afterFailedArchive.purgeEligibleAt).toBeNull();
-    const membershipAfterFailedArchive = await col.findOne({ companyId: activeCo._id });
-    expect(membershipAfterFailedArchive.leftAt).toBeNull();
-
-    // Also test restore rollback
-    const failingRestoreApp = buildApp({
-      campaignAudienceService: createReplicaSetCampaignAudienceDouble({
-        matchingCampaignIds: [new mongoose.Types.ObjectId()],
-        failOn: 'restore',
-      }),
-      companyNowProvider: () => new Date('2026-03-05T00:00:00.000Z'),
-    });
-    const restoreCookie = await loginCookie(failingRestoreApp, admin.email);
-    const archivedAt = new Date('2026-03-01T00:00:00.000Z');
-    const purgeEligibleAt = new Date(archivedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const archivedCo = await Company.create({
-      name: 'Rollback Restore Co',
-      archivedAt,
-      archivedBy: admin._id,
-      purgeEligibleAt,
-    });
-
-    const failRestoreRes = await request(failingRestoreApp)
-      .post(`/api/companies/${archivedCo._id}/restore`)
-      .set('Cookie', restoreCookie)
-      .set(csrfHeaders());
-    expect(failRestoreRes.status).toBe(500);
-
-    const afterFailedRestore = await Company.findById(archivedCo._id).lean();
-    expect(afterFailedRestore.archivedAt).toEqual(archivedAt);
-    expect(afterFailedRestore.purgeEligibleAt).toEqual(purgeEligibleAt);
-    expect(await col.countDocuments({ companyId: archivedCo._id })).toBe(0);
+    sessionSpy.mockRestore();
   });
 });

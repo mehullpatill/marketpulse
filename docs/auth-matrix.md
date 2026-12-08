@@ -1,77 +1,78 @@
 # MarketPulse — Authorization Matrix
 
-**Status:** Draft v1.1 · 7 December 2026  
-**Sources:** requirements-v1.0.md, database-schema.md, architecture.md, and decisions confirmed 7 December 2026. Planning contract only; not implementation authorization.
+**Status:** Approved v1.2 · 8 December 2026
+**Sources:** requirements-v1.0.md, database-schema.md, api-contract.md, and supervisor-approved decisions A1–A4 and B1–B7.
 
 ## 1. Scope definitions
 
-- **Own scope:** Sales Representative-owned companies (ownerId = authenticated user), their related contacts, and leads/tasks assigned to that representative, subject to company lifecycle visibility.
-- **Team scope:** all records associated with the authenticated Sales Manager's direct reports (Users.managerId = manager ID), plus the **unassigned pool**: active companies with no ownerId and leads with no assignedTo. Sales Managers may see and assign both pool types. Team scope excludes other managers' teams.
-- **Unassigned pool:** only ownerless companies and unassigned leads. Sales Representatives cannot see or assign pool records. Admins can see and assign globally.
-- **Global scope:** all records permitted by the operation, subject to lifecycle visibility and explicit exclusions.
-- Backend authorization is mandatory; frontend route guards are UX only.
+- **Own scope (O):** Sales Representative-owned companies (ownerId = authenticated user), their related contacts, and leads/tasks assigned to that representative, subject to company lifecycle visibility.
+- **Team scope (T):** all records associated with the authenticated Sales Manager's direct reports plus the manager's own company and lead records. For Tasks, scope includes the manager and direct-report team members. Activities follow the visibility of their parent company.
+- **Unassigned pool (P):** ownerless active companies and unassigned leads. Sales Managers may see and assign both pool types. Sales Representatives cannot see or assign pool records. Tasks do not inherit the unassigned Company/Lead pool.
+- **Global scope (G):** all records permitted by the operation, subject to lifecycle visibility and explicit exclusions.
+- **Backend authorization is mandatory;** frontend route guards are UX only.
 
 ## 2. Role × operation matrix
 
-Legend: G = global; T = team; P = unassigned pool; O = own; M = marketing; R = read; RW = read/write; A = administrative action; — = denied. Decisions in this table are approved unless explicitly labelled Recommendation.
+Legend: G = global; T = team; P = unassigned pool; O = own; M = marketing; R = read; RW = read/write; A = administrative action; — = denied.
 
-| Operation area | Admin | Sales Manager | Sales Representative | Marketing Manager | Pending |
+| Operation area | Admin | Sales Manager | Sales Representative | Marketing Manager | Notes |
 |---|---|---|---|---|---|
 | Register / login | Public | Public | Public | Public | Register only; no session |
 | Own profile / password | O: RW | O: RW | O: RW | O: RW | — |
 | User list / account review | G: A | — | — | — | — |
 | Approve / reject / role / manager / disable / delete | G: A | — | — | — | — |
-| Companies | G: CRUD | T+P: CRUD | Create (owner=self); O: read/update | R, including intent breakdown | — |
+| Companies | G: CRUD | T+P: CRUD | Create (owner=self); O: read/update | R, including intent breakdown | Manager's own companies are T |
 | Company archive / restore | G: A | T+P: archive/restore | — | — | — |
-| Contacts | G: CRUD | T+P: CRUD | **Recommendation (pending supervisor approval):** O: read/create/update within owned companies; deletion denied | R, including related company intent breakdown | — |
-| Leads / opportunities | G: CRUD | T+P: CRUD | O: CRUD; no unassigned pool | — | — |
-| Assign company owner / lead assignee | G: A | T+P: A | — | — | — |
-| Activities / visitor timeline | G: R | T: R | O: R | — | — |
-| Public demo tracking | Unauthenticated allowlisted endpoint; no CRM role | Same | Same | Same | Same |
+| Contacts | G: CRUD | T+P: CRUD | O: read/create/update; delete denied | R, including related company intent breakdown | Rep access restricted to owned companies |
+| Leads / opportunities | G: CRUD | T+P: CRUD | O: CRUD; no unassigned pool | — | Manager's own assigned leads are T |
+| Assign company owner / lead assignee | G: A | T+P: A | — | — | Manager may assign eligible records to self or direct reports |
+| Activities / visitor timeline | G: R | Company-visible T records: R | O: R | — | Activity visibility follows parent company |
+| Public demo tracking | Unauthenticated allowlisted endpoint; no CRM role | Same | Same | Same | — |
 | Campaign metadata (name, dates, status) | G: R | R | R | M: R | — |
 | Campaign management / membership / reporting | G: RW | — | — | M: RW/R | — |
-| Tasks | G: CRUD | T: CRUD | O: CRUD | — | — |
-| Notifications | O: R/read-state update | O: R/read-state update | O: R/read-state update | O: R/read-state update | — |
-| Sales analytics / rep performance | G: R | T: R | O: R | — | — |
+| Tasks | G: CRUD | T: CRUD | O: CRUD | — | Manager scope includes self and direct reports |
+| Notifications | O: R/read-state update | O: R/read-state update | O: R/read-state update | O: R/read-state update | Strictly recipient-owned |
+| Sales analytics / rep performance | G: R | T: R | O: R | — | Manager team includes self where relevant |
 | Marketing dashboard | G: R | R | — | M: R | — |
 | AI account summary after milestone | Caller-authorized records only | Caller-authorized records only | Caller-authorized records only | Caller-authorized records only | — |
 
-**Clarifications**
-- Sales Manager T+P access applies to companies and leads; pool visibility does not grant access to other managers' assigned records.
+## 3. Scope and lifecycle rules
+
+- Sales Manager team scope includes the manager's own Companies and Leads as well as direct reports' records. Sales Managers may own Companies and Leads.
+- Sales Manager Company and Lead scope also includes the unassigned pool; this does not grant access to other managers' assigned records.
+- Sales Manager Task assignment and visibility includes the manager and direct reports; unassigned tasks are not implicitly included.
+- Activities inherit visibility from their associated Company. Activities linked to archived companies are hidden; unlinked anonymous Activities are not exposed through a company scope.
 - Sales Rep company creation must set ownerId to the authenticated Sales Rep. Reps cannot archive or restore companies.
-- **Recommendation (pending supervisor approval):** Sales Representative access to Contacts is proposed as read, create, and update within owned companies (`ownerId` = authenticated user), with Contact deletion denied. Because frozen `requirements-v1.0.md` §1.3 does not define role-level Contact permissions, this restriction requires supervisor approval before implementation.
+- Sales Representative Contacts permissions are read, create and update within owned companies; deletion is denied.
 - Marketing Manager may read company/contact records and company intent breakdown, but cannot read leads, tasks, notes or activities. Marketing dashboard/reporting is limited to approved campaign metrics and high-intent company count; it does not expose per-rep sales performance.
 - Sales roles see only campaign name, dates and status. They cannot read campaign membership, audience details, reporting, attributed lead details through campaign reporting, or manage campaigns.
 - Campaign membership and reporting are Admin/Marketing Manager only. Marketing Manager can manage campaigns and read membership/reporting; Admin has global access.
 - Notifications are strictly recipient-owned. No role, including Admin, may read another user's notification inbox.
-- “CRUD” means create/read/update/delete subject to schema invariants, company lifecycle, and reassignment constraints. Company archive/restore is separately controlled as shown.
-- Leads/contacts/activities/tasks remain hidden when their company is archived, as specified by database-schema.md.
+- CRUD means create/read/update/delete subject to schema invariants, company lifecycle, and reassignment constraints. Company archive/restore is separately controlled.
+- Leads, Contacts, Activities and Tasks remain hidden when their parent Company is archived, except public tracking behavior explicitly specified in api-contract.md §B11 #3.
 
-## 3. Account status overrides role
+## 4. User administration and assignment invariants
+
+- Only Admin approves accounts and assigns/changes roles. Public registration cannot choose a role.
+- Admin-only reject, disable, manager assignment and deletion are confirmed.
+- User deletion requires an Admin-selected Active compatible replacement. Reassign Companies.ownerId, Leads.assignedTo, Tasks.assignedTo, and direct-report Users.managerId transactionally before deleting the user. Delete the deleted user's own Notifications; do not transfer them.
+- If a Sales Manager with direct reports is deleted, demoted or disabled, the single replacementUserId must be an Active Sales Manager. No separate manager replacement input is used.
+- Preserve historical actor references including Companies.archivedBy, Users.approvedBy, Leads.notes[].authorId, Leads.createdBy, Tasks.createdBy, and Campaigns.createdBy; API DTOs display “deleted user” when the referenced user no longer exists.
+- Admin self-delete and last-Active-Admin deletion/demotion/disable are forbidden.
+- Role change or disable also requires a compatible Active replacement when the target has dependent records or direct reports; these operations must not demote, disable or delete the last Active Admin.
+- Every Sales Representative has exactly one Active Sales Manager as managerId.
+- Admin may assign any eligible Active Sales Rep/Sales Manager as Company owner and Lead assignee. Sales Manager may assign within team/pool, including self where the field permits a Sales Manager; Sales Representatives cannot assign these records.
+- Sales Managers may assign Tasks to themselves and their direct-report team members.
+- All roles may filter Leads by campaignId; the filter never expands the records visible to the caller.
+- See requirements-v1.0.md §1.1 and Addendum 1 U-01/U-02; database-schema.md §§2.1–2.9 and 3.1; api-contract.md §§A3.10–A3.13 and B11.
+
+## 5. Account status overrides role
 
 | User status | Authentication | Protected HTTP API | Socket.IO |
 |---|---|---|---|
 | Pending | Deny | Deny | Deny |
 | Active | Allow after credential verification | Apply role matrix | Allow after JWT and current Active-status check |
 | Rejected | Deny | Deny | Deny |
-| Disabled | Deny | Deny | Deny and disconnect existing socket |
+| Disabled | Deny | Deny and disconnect existing socket | Deny and disconnect existing socket |
 
 Pending, Rejected and Disabled users cannot use protected APIs or sockets. Re-check status and disconnect sockets when status changes.
-
-## 4. User administration and assignment invariants
-
-- Only Admin approves accounts and assigns/changes roles. Public registration cannot choose a role.
-- Admin-only reject, disable, manager assignment and deletion are confirmed.
-- Deletion requires an Admin-selected Active compatible replacement. Reassign all dependent records and direct reports transactionally before deleting the user. Admin self-delete and last-Admin deletion are forbidden.
-- Role change or disable also requires a compatible Active replacement when the target has dependent records or direct reports; otherwise no replacement is required. These operations must not demote, disable or delete the last Active Admin.
-- Every Sales Representative has exactly one Active Sales Manager as managerId.
-- Assignment actions: Admin may assign any eligible active Sales Rep/Sales Manager as company owner and any eligible Sales Rep/Sales Manager as lead assignee. Sales Manager may assign within team/pool using the same eligible assignee rules; Sales Representatives cannot assign these records.
-- See requirements-v1.0.md §1.1 and Addendum 1 U-01/U-02; database-schema.md §§2.1, 2.2, 2.4 and 3.1.
-
-## 5. Authorization unknowns
-
-One authorization item remains **pending supervisor approval**:
-
-- **Sales Representative Contact permissions (§2):** The proposed rule `O: read/create/update within owned companies; deletion denied` is a **Recommendation** awaiting supervisor approval. Frozen `requirements-v1.0.md` §1.3 defines Contact lifecycle behavior and lead-reassignment-before-deletion rules, but does not confirm role-level Contact create/read/update/delete permissions or deny Contact deletion for Sales Representatives.
-
-All other role, scope, unassigned-pool, campaign visibility/reporting, and notification-privacy decisions in this matrix remain preserved under their existing approvals. Approving the pending Recommendation or making any future permission change requires an explicit supervisor/requirements decision and updates to this matrix and the API contract.
