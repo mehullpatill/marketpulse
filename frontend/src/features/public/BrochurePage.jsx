@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import signalsFlowImg from '../../assets/insyra-signals-flow.jpg';
 import { trackPublicEvent, trackReturningSessionIfNeeded } from '../../services/trackingClient.js';
 
 const BROCHURE_CONTENT = [
@@ -56,48 +57,74 @@ export function BrochurePage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Brochure</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-          Insyra Platform Overview
-        </h1>
-        <p className="mt-3 text-base text-slate-600">
-          Download our concise platform overview covering account management, visitor intent
-          signals, campaign tracking, and role-based workflows.
-        </p>
-
-        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6">
-          <h2 className="text-sm font-semibold text-slate-900">What&apos;s inside</h2>
-          <ul className="mt-3 space-y-2 text-sm text-slate-600">
-            <li>• Summary of CRM &amp; marketing modules</li>
-            <li>• How visitor intent signals connect to account records</li>
-            <li>• Role visibility across Sales, Marketing, and Admin teams</li>
-          </ul>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
-            >
-              Download Brochure
-            </button>
-            <Link
-              to="/contact"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Ask a Question
-            </Link>
+    <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="grid items-stretch lg:grid-cols-12">
+          <div className="border-b border-slate-200 bg-slate-50 lg:col-span-5 lg:border-r lg:border-b-0">
+            <img
+              src={signalsFlowImg}
+              alt="Insyra platform overview architecture"
+              className="aspect-video h-full w-full object-cover"
+            />
           </div>
 
-          {downloaded && (
-            <p
-              role="status"
-              className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800"
-            >
-              Your Insyra overview brochure download has started.
+          <div className="p-8 sm:p-10 lg:col-span-7">
+            <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-indigo-700 ring-1 ring-indigo-100">
+              Brochure
+            </span>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900">
+              Insyra Platform Overview
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-slate-600">
+              Download our concise platform overview covering account management, visitor intent
+              signals, campaign tracking, and role-based workflows.
             </p>
-          )}
+
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/80 p-6">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-900">
+                What&apos;s inside
+              </h2>
+              <ul className="mt-3 space-y-2.5 text-sm text-slate-700">
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />
+                  <span>Summary of CRM &amp; marketing modules</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />
+                  <span>How visitor intent signals connect to account records</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />
+                  <span>Role visibility across Sales, Marketing, and Admin teams</span>
+                </li>
+              </ul>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
+                >
+                  Download Brochure
+                </button>
+                <Link
+                  to="/contact"
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  Ask a Question
+                </Link>
+              </div>
+
+              {downloaded && (
+                <p
+                  role="status"
+                  className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800"
+                >
+                  Your Insyra overview brochure download has started.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

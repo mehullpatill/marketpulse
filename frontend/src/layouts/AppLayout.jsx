@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark.jsx';
 import { AccountSettingsModal } from '../features/auth/AccountSettingsModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useNotifications } from '../hooks/useNotifications.js';
@@ -56,8 +57,11 @@ export function AppLayout() {
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-          <span className="text-lg font-bold tracking-tight text-slate-900">
-            Insyra <span className="text-indigo-600">CRM</span>
+          <span className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900">
+            <BrandMark />
+            <span>
+              Insyra <span className="text-indigo-600">CRM</span>
+            </span>
           </span>
           <button
             type="button"
@@ -103,13 +107,15 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-slate-200 p-4">
-          <div className="mb-3 flex items-center gap-2 text-xs text-slate-600">
-            <span className={`h-2 w-2 rounded-full ${socketBadge.dot}`} aria-hidden="true" />
-            <span title={socketError || socketBadge.label}>{socketBadge.label}</span>
-          </div>
-          <div className="mb-3">
-            <p className="truncate text-sm font-semibold text-slate-900">{user?.name}</p>
-            <p className="truncate text-xs text-slate-500">{user?.role}</p>
+          <div className="mb-3 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <span className={`h-2 w-2 rounded-full ${socketBadge.dot}`} aria-hidden="true" />
+              <span title={socketError || socketBadge.label}>{socketBadge.label}</span>
+            </div>
+            <div className="mt-2">
+              <p className="truncate text-sm font-semibold text-slate-900">{user?.name}</p>
+              <p className="truncate text-xs text-slate-500">{user?.role}</p>
+            </div>
           </div>
           <div className="space-y-2">
             <button
@@ -135,7 +141,7 @@ export function AppLayout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs lg:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -144,7 +150,10 @@ export function AppLayout() {
           >
             Menu
           </button>
-          <span className="text-base font-bold text-slate-900">Insyra CRM</span>
+          <span className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
+            <BrandMark className="h-6 w-6" />
+            <span>Insyra CRM</span>
+          </span>
           <span className="text-xs font-medium text-slate-500">{user?.role}</span>
         </header>
 

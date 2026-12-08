@@ -129,23 +129,23 @@ export function DashboardPage() {
         <>
           {showSales && salesData && (
             <section aria-label="Sales overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-5 shadow-xs">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Active Companies
                 </p>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
                   {salesData.companySummary?.totalActive ?? 0}
                 </p>
-                <p className="mt-1 text-xs text-emerald-700">
+                <p className="mt-1 text-xs font-medium text-emerald-700">
                   {salesData.companySummary?.intentTierCounts?.High ?? 0} High Intent (70–80)
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 border-t-4 border-t-sky-500 bg-white p-5 shadow-xs">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Leads &amp; Win Rate
                 </p>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
                   {salesData.leadSummary?.total ?? 0}{' '}
                   <span className="text-base font-semibold text-indigo-700">
                     ({salesData.leadSummary?.winRate ?? 0}%)
@@ -156,11 +156,11 @@ export function DashboardPage() {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-5 shadow-xs">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Converted Value
                 </p>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
                   {convertedMoney?.primaryText || '—'}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -168,11 +168,11 @@ export function DashboardPage() {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 border-t-4 border-t-rose-500 bg-white p-5 shadow-xs">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Tasks Attention
                 </p>
-                <p className="mt-2 text-2xl font-bold text-rose-700">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-rose-700">
                   {salesData.taskSummary?.overdue ?? 0} overdue
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
