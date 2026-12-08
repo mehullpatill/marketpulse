@@ -15,7 +15,6 @@ import { getAccessibleActiveCompanyIds } from '../../src/services/companyService
 import { AUTH_COOKIE_NAME } from '../../src/utils/authCookie.js';
 
 const CRM_ORIGIN = 'http://localhost:5173';
-const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'contacts-integration-jwt-secret-1234';
 
 function buildApp() {
@@ -25,7 +24,6 @@ function buildApp() {
     JWT_SECRET,
     JWT_EXPIRES_IN: '1h',
     CRM_ORIGIN,
-    DEMO_ORIGIN,
     TRUST_PROXY: '0',
   });
 

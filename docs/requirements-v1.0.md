@@ -1,11 +1,11 @@
 # MarketPulse — Requirements Freeze v1.0
 
-**Version:** 1.0 · 7 December 2026  
-**Status:** Approved v1.0 with Addendum 2, 7 December 2026
+**Version:** 1.0 · 9 December 2026
+**Status:** Approved v1.0 with Addendum 2 and Single-Application Architecture Change, 9 December 2026
 
 Requirements are frozen based on the decisions confirmed in this conversation. This document records the binding requirements for implementation planning. No implementation code is authorized by this documentation task.
 
-The following decisions are binding for implementation planning. Earlier recommendations that conflict with these decisions are superseded. The first addendum resolves U-01 through U-04 and clarifies U-07. Requirements v1.0 Addendum 2 closes U-08 through U-13.
+The following decisions are binding for implementation planning. Earlier recommendations that conflict with these decisions are superseded. The first addendum resolves U-01 through U-04 and clarifies U-07. Requirements v1.0 Addendum 2 closes U-08 through U-13. The 9 December 2026 architecture change unifies the public visitor-facing pages and the authenticated CRM inside the single React `frontend/` application (replacing the earlier separate `demo-website/` plan).
 
 ## 1. Final confirmed requirements
 
@@ -61,10 +61,12 @@ The following decisions are binding for implementation planning. Earlier recomme
 - Campaign attribution is attached through `campaignId` when a lead is created within the relevant campaign dates. Attribution is permanent.
 - Recommended lead fields remain subject to reconciliation with the approved schema: title, company, optional contact, assignee, status, estimated value, currency, expected close date, source, campaign, creator, and timestamps.
 
-### 1.5 Demo website and visitor activities
+### 1.5 Public MarketPulse pages and visitor activities
 
-- Visitor identification is performed through a form on the demo website.
-- The demo website simulates tracked visitor activity.
+- Public MarketPulse pages and authenticated CRM pages belong to the same React application (`frontend/`).
+- Public visitors can access public-facing pages (landing, product, pricing, brochure, and enquiry/contact form) without CRM authentication.
+- Visitor identification is performed through the enquiry/contact form on the public MarketPulse pages.
+- The public MarketPulse pages simulate tracked visitor activity.
 - Activity records should support company/visitor references, event type, page, session, timestamp, and validated event-specific metadata.
 - Metadata examples include referrer, product/page identifier, pricing plan viewed, brochure identifier, and enquiry category.
 - Do not store passwords or unnecessary sensitive information in activity metadata.
@@ -151,7 +153,7 @@ Recommended recipient rules:
 | Area | Frozen decision |
 |---|---|
 | Architecture | MERN |
-| Repository | `frontend/`, `backend/`, `demo-website/` |
+| Repository | `frontend/`, `backend/` (single React frontend serving both public and authenticated CRM routes) |
 | Database | MongoDB Atlas free tier |
 | Styling | Tailwind CSS |
 | HTTP client | Axios |
@@ -303,7 +305,7 @@ It does not show per-Sales-Representative sales performance.
 - Do not install an AI package or write AI-related code before the AI milestone explicitly begins.
 - The feature remains read-only and permission-scoped to the requesting user.
 
-### U-12 — Demo form company association
+### U-12 — Public enquiry form company association
 
 - Normalize the submitted email domain and match it against active `Company.domain` values.
 - If one active company matches, associate the Contact and website-form Lead with it.
@@ -315,8 +317,8 @@ It does not show per-Sales-Representative sales performance.
 
 ### U-13 — Production hosting and origin layout
 
-- Production serves the built React application and API from one origin through Express. Authentication cookies and Socket.IO are first-party and same-origin.
-- The demo website may be served from a separate origin. It calls only the public tracking endpoint, which uses an exact-origin CORS allowlist and does not use authentication cookies.
+- Production serves the unified React application (public pages and authenticated CRM pages) and the API from one origin through Express. Authentication cookies and Socket.IO are first-party and same-origin.
+- Public tracking requests originate from the same MarketPulse origin as the CRM (`CRM_ORIGIN`; `http://localhost:5173` in local development). They call only the unauthenticated public tracking endpoints, which use exact-origin validation (`CRM_ORIGIN`) without authentication cookies or wildcard CORS.
 - Any hosting provider capable of running a long-lived Node.js process is acceptable; the provider will be selected later.
 - Do not rely on a sleeping free tier to run the daily 09:00 job.
 - Keep the API-startup catch-up scan so eligible reminder work can be recovered after downtime or restart.

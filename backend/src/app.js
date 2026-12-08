@@ -1,9 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createTrackingCorsMiddleware } from './middleware/cors.js';
 import { createCsrfMiddleware } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { applySecurityMiddleware } from './middleware/security.js';
+import { createActivityRouter } from './routes/activityRoutes.js';
 import { createAnalyticsRouter } from './routes/analyticsRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createCampaignRouter } from './routes/campaignRoutes.js';
@@ -15,6 +19,9 @@ import { createTaskRouter } from './routes/taskRoutes.js';
 import { createTrackingRouter } from './routes/trackingRoutes.js';
 import { createUserRouter } from './routes/userRoutes.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_FRONTEND_DIST_DIR = path.resolve(__dirname, '..', '..', 'frontend', 'dist');
+
 /**
  * Construct the configured Express application without side-effect DB/listen startup.
  */
@@ -24,7 +31,7 @@ export function createApp(config, options = {}) {
     jsonLimit: options.jsonLimit,
   });
 
-  app.use('/api/public/tracking', createTrackingCorsMiddleware(config.DEMO_ORIGIN));
+  app.use('/api/public/tracking', createTrackingCorsMiddleware(config.CRM_ORIGIN));
   app.use('/api', createCsrfMiddleware({ crmOrigin: config.CRM_ORIGIN }));
   app.use('/api', jsonParser);
 
@@ -67,7 +74,32 @@ export function createApp(config, options = {}) {
   app.use('/api/campaigns', createCampaignRouter({ config }));
   app.use('/api/tasks', createTaskRouter({ config }));
   app.use('/api/analytics', createAnalyticsRouter({ config }));
+  app.use('/api/activities', createActivityRouter({ config }));
   app.use('/api/notifications', createNotificationRouter({ config }));
+
+  // Unmatched API endpoints always return the JSON 404 envelope, never HTML.
+  app.use('/api', notFoundHandler);
+
+  if (config.NODE_ENV === 'production') {
+    const frontendDistPath = options.frontendDistPath || DEFAULT_FRONTEND_DIST_DIR;
+    const indexHtmlPath = path.join(frontendDistPath, 'index.html');
+    if (fs.existsSync(indexHtmlPath)) {
+      app.use(
+        express.static(frontendDistPath, {
+          index: 'index.html',
+          dotfiles: 'ignore',
+        })
+      );
+
+      app.get('*', (req, res, next) => {
+        const ext = path.extname(req.path);
+        if (req.path.startsWith('/assets/') || (ext && ext !== '.html')) {
+          return next();
+        }
+        return res.sendFile(indexHtmlPath);
+      });
+    }
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

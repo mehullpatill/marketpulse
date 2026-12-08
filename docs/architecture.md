@@ -1,32 +1,30 @@
 # MarketPulse — Architecture
 
-**Status:** Approved architecture baseline · 7 December 2026  
+**Status:** Approved architecture baseline · 9 December 2026 (Single MarketPulse Application update)
 **Inputs:** `docs/requirements-v1.0.md`, `docs/database-schema.md`  
 **Classification:** **Approved** = confirmed project decision; **Assumption** = working interpretation requiring verification; **Unknown** = unresolved decision.
 
 ## 1. High-level architecture
 
-**Approved:** MERN monorepo with `frontend/`, `backend/`, and `demo-website/`; React, Tailwind CSS, Axios, Recharts; Express, Mongoose; MongoDB Atlas Free; Socket.IO; a deferred, read-only account-summary AI feature through a thin Gemini provider wrapper. Backend-first implementation.
+**Approved:** MERN monorepo with `frontend/` and `backend/`; React, Tailwind CSS, Axios, Recharts; Express, Mongoose; MongoDB Atlas Free; Socket.IO; a deferred, read-only account-summary AI feature through a thin Gemini provider wrapper. Backend-first implementation.
 
-- **Frontend:** React CRM application; Tailwind presentation; Axios API client; Recharts dashboards. Backend is the authority for permissions and business rules.
+- **Frontend:** Unified React application (`frontend/`) serving both unauthenticated public MarketPulse pages (landing, product, pricing, brochure, enquiry/contact form, visitor tracking) and authenticated role-scoped CRM pages; Tailwind presentation; Axios API client for CRM requests; Recharts dashboards. Backend is the authority for permissions and business rules.
 - **Backend:** Express HTTP API, Mongoose persistence, authentication/authorization, validation, business services, in-process scheduled work and Socket.IO.
-- **Demo website:** **Approved:** plain HTML and vanilla JavaScript, with a small tracking script; no frontend framework.
 - **MongoDB Atlas Free:** persistent application data using the approved collections in the schema document.
 - **Socket.IO:** real-time delivery of persisted notifications to authenticated, authorized connected users.
 - **Gemini wrapper:** optional, read-only provider boundary. It receives only data the requesting user is permitted to see; no direct model access to MongoDB.
 
 ```mermaid
 flowchart LR
-  FE[React frontend\nTailwind · Axios · Recharts]
-  DEMO[Plain HTML + vanilla JS\ntracking script]
+  FE[Unified React frontend\nPublic pages + CRM · Tailwind · Axios · Recharts]
   API[Single Express API instance]
   AUTH[Auth · validation · RBAC]
   SVC[Domain services]
   DB[(MongoDB Atlas Free\nMongoose)]
   RT[Socket.IO]
   AI[Gemini provider wrapper\noptional · read-only]
-  FE -->|HTTPS + same-site cookie| API
-  DEMO -->|HTTPS public tracking| API
+  FE -->|HTTPS + same-site cookie (CRM)| API
+  FE -->|HTTPS public tracking (no cookie)| API
   API --> AUTH --> SVC
   SVC <--> DB
   API <--> RT
@@ -34,9 +32,9 @@ flowchart LR
   SVC -. permission-scoped requests .-> AI
 ```
 
-**Approved production topology:** Express serves the built React application and the API from one origin. The browser therefore uses first-party same-origin cookies and Socket.IO; the CRM frontend/API do not require cross-origin credentialed CORS. The demo website may use a separate origin and calls only the public tracking endpoint. Allow that exact demo origin in the public endpoint's CORS allowlist; the endpoint does not use or receive an authentication cookie.
+**Approved production topology:** Express serves the built React application (both public pages and authenticated CRM pages) and the API from one origin. The browser therefore uses first-party same-origin cookies and Socket.IO; no separate website hosting or separate frontend technology is used. Public tracking requests originate from the same MarketPulse origin (`CRM_ORIGIN`; `http://localhost:5173` in local development against `http://localhost:5000` API), call only the unauthenticated public tracking endpoints, and do not use or receive authentication cookies.
 
-## 2. Frontend and demo-website architecture
+## 2. Frontend architecture
 
 Every item in this section is **Approved**.
 
@@ -54,7 +52,7 @@ frontend/src/
   utils/            formatting and small shared helpers
 ```
 
-**Approved — routing and access guards:** use a router with public routes (login, registration) and an authenticated route boundary. A protected-route guard checks auth loading state, then authenticated status, then allowed role(s); unauthorized users receive an access-denied route or safe redirect. Guards improve navigation/UX only—the backend must independently authorize every API and socket action.
+**Approved — routing and access guards:** use a router with public routes (public MarketPulse landing, product, pricing, brochure, and enquiry pages, plus login and registration) and an authenticated CRM route boundary. Public routes must not require login. A protected-route guard checks auth loading state, then authenticated status, then allowed role(s); unauthorized users receive an access-denied route or safe redirect. Guards improve navigation/UX only—the backend must independently authorize every API and socket action.
 
 **Approved — state:** React Context is for authentication/session state (current user, role, auth loading and refresh/logout actions). Use component state and focused custom hooks for the rest. Do not add Redux unless explicitly approved.
 
@@ -66,7 +64,7 @@ frontend/src/
 
 **Approved — loading and errors:** show explicit initial loading, empty, retryable error and success states. Keep table-level refresh/loading distinct from full-page loading; display safe user-facing API messages and avoid exposing stack traces or raw server errors.
 
-**Approved — demo website technology:** use plain HTML and vanilla JavaScript, with a small tracking script; no React or other framework. Isolate tracking logic in one small script that queues/ships allowlisted events and submits the identification form to public API endpoints. Do not bundle CRM authentication or admin functionality into the demo site.
+**Approved — public pages & visitor tracking:** implement public MarketPulse pages and visitor tracking inside the same React `frontend/` application without introducing a separate frontend or extra dependencies. Isolate public tracking logic in a focused client module that queues/ships allowlisted events and submits the identification form to `/api/public/tracking/*` without CRM auth cookies or CSRF headers (`credentials: 'omit'`). Public tracking must not bundle or expose CRM authentication, internal IDs, or admin functionality.
 
 ## 3. Backend structure and layering
 
@@ -114,17 +112,17 @@ backend/
 3. Validate the request `Origin` header against the configured production origin on the backend.
 4. Require a custom non-simple request header (for example, `X-Requested-With`) and reject state-changing browser requests that omit it.
 
-CORS alone is not CSRF protection and does not authenticate non-browser clients. Public demo tracking endpoints are unauthenticated and use their own abuse controls; do not treat the public endpoint as a cookie-authenticated CRM action.
+CORS alone is not CSRF protection and does not authenticate non-browser clients. Public tracking endpoints are unauthenticated and use their own abuse controls; do not treat the public endpoint as a cookie-authenticated CRM action.
 
-**Approved — CORS:** CRM requests are same-origin. The separately hosted demo website is allowlisted by exact origin only for the public tracking endpoint; that endpoint does not use cookies or credentialed CORS. Never combine credentialed requests with wildcard `Access-Control-Allow-Origin: *`.
+**Approved — CORS:** CRM requests and public tracking requests originate from the same MarketPulse origin (`CRM_ORIGIN` in `http://localhost:5173` local dev, same-origin in production). Exact-origin CORS validation for the public tracking endpoint uses the configured `CRM_ORIGIN`; that endpoint does not use cookies or credentialed CORS. Never enable wildcard `Access-Control-Allow-Origin: *` or weaken Origin validation.
 
 **Approved — Socket.IO:** browser connects with credentials so the same cookie is included in the handshake. Socket.IO middleware verifies the JWT using the same signing/expiry rules as HTTP, then checks the user still exists, is Active, and has the required authorization. Join only server-authorized user/role rooms; never accept a client-supplied userId as identity.
 
 **Approved:** Pending users remain blocked until Admin approval. **Approved:** reject authentication and every protected HTTP/socket action for Pending, Rejected or Disabled users; re-check status for sensitive actions and disconnect sockets when status changes. Do not rely only on role checks.
 
-## 5. Public demo tracking and visitor identification
+## 5. Public visitor tracking and identification
 
-**Approved:** visitor tracking is simulated by the demo website; identification is through a form; no separate Visitors collection; `Contacts.visitorId` is the stable identity and Activity stores visitor/session context. Activities are always inserted, use a required unique `idempotencyKey`, and are scored only once per company/event type.
+**Approved:** visitor tracking is simulated on the public MarketPulse pages; identification is through the public enquiry/contact form; no separate Visitors collection; `Contacts.visitorId` is the stable identity and Activity stores visitor/session context. Activities are always inserted, use a required unique `idempotencyKey`, and are scored only once per company/event type.
 
 **Approved — public endpoint:** expose a narrowly scoped HTTPS event-ingestion endpoint that does not require a user JWT. It accepts only known event types and explicitly allowed fields (visitorId, sessionId, page, occurredAt within bounded skew, idempotencyKey, and event-specific metadata allowlist). Server derives score, company/contact association and trusted timestamps where appropriate; reject unknown keys, oversized bodies, malformed identifiers, arbitrary URLs/operators and sensitive metadata. Enquiry form fields have their own strict allowlist.
 
@@ -176,7 +174,7 @@ Single-document atomic updates are sufficient for once-per-event intent scoring 
 - Frontend tests cover role-specific rendering and API error states; they do not replace backend authorization tests.
 - End-to-end tests exercise registration/approval/login, demo identification, lead assignment, notifications, campaign reporting and reminders. Use a controllable clock for date/time cases.
 
-**Approved — deployment topology:** any host capable of running a long-lived Node.js process is acceptable; the hosting provider will be selected later. Production serves the built React app and API from one origin through Express, keeping cookies and Socket.IO first-party and same-origin. The demo website may be hosted separately and calls only the public tracking endpoint, with an exact-origin CORS allowlist and no cookie. Do not rely on a sleeping free tier for the daily scheduler.
+**Approved — deployment topology:** any host capable of running a long-lived Node.js process is acceptable; the hosting provider will be selected later. Production serves the unified React app (public pages and CRM) and API from one origin through Express, keeping cookies and Socket.IO first-party and same-origin, with no separate website hosting. Do not rely on a sleeping free tier for the daily scheduler.
 
 **Approved — implementation sequence:** deploy a minimal walking skeleton early—frontend login page, API login/session endpoint, and an authenticated Socket.IO connection—then verify same-origin cookie delivery, login and socket authentication. Do this before building dashboards. This is an early integration gate, not a final deployment task.
 
@@ -221,16 +219,16 @@ Each row records the status of the decision, not whether implementation exists.
 
 | Decision | Reason | Alternatives | Trade-offs | Status |
 |---|---|---|---|---|
-| MERN monorepo with three app areas | Matches frozen stack and repository shape | Separate repositories; monolith UI | Simple shared planning; coordinated deployment boundaries | **Approved** |
-| Plain HTML/vanilla JS demo website | Small visitor-tracking simulation; no framework needed | React or another framework | Minimal runtime; manual DOM/event handling | **Approved** |
+| MERN monorepo with two app areas (`frontend/`, `backend/`) | Single React frontend serves both public pages and authenticated CRM routes | Separate `demo-website/` app or separate repos | Unified codebase, single deployment origin, no separate `DEMO_ORIGIN` | **Approved (9 Dec 2026)** |
+| Unified React public pages + isolated tracking client | Public visitor simulation and enquiry form live in `frontend/` without login | Separate plain HTML/vanilla JS `demo-website/` | Single UI stack; public tracking stays unauthenticated with `credentials: 'omit'` | **Approved (9 Dec 2026)** |
 | React feature folders, role route guards and AuthContext | Organizes CRM UI and centralizes session state | Flat components; Redux; per-feature auth state | Familiar/simple state model; guards are not security boundaries | **Approved** |
 | Axios single instance with credentials | Consistent cookie/API configuration | Fetch; multiple Axios clients | Centralized behavior; shared client must stay generic | **Approved** |
 | Express routes → controllers → services → Mongoose models | Keeps transport, business rules and persistence separate | Controllers contain logic; domain-driven modules | Clear review/testing; modest structure overhead | **Approved** |
 | Backend owns authorization and business rules | Prevent client-side privilege bypass and inconsistent state | Frontend-only guards | Secure enforcement; more backend tests required | **Approved** |
 | JWT in httpOnly cookie, one-hour sliding expiry | Frozen authentication design | Bearer token in localStorage; server sessions | Reduces JS token exposure; requires same-site cookie and CSRF care | **Approved** |
-| SameSite + exact-origin CORS + Origin validation + custom header | CSRF baseline for same-origin cookie-authenticated browser calls | SameSite-only; double-submit token by default | Lightweight baseline; public demo endpoint has separate exact-origin CORS and no cookie | **Approved** |
+| SameSite + exact-origin CORS + Origin validation + custom header | CSRF baseline for same-origin cookie-authenticated browser calls | SameSite-only; double-submit token by default | Lightweight baseline; public tracking endpoint uses exact-origin `CRM_ORIGIN` CORS and no cookie | **Approved** |
 | Socket.IO authenticates with same cookie | One identity source for HTTP and real-time | Separate socket token; polling only | Consistent auth; depends on same-site deployment and cookie credentials | **Approved** |
-| Public allowlisted demo tracking API with abuse controls | Demo visitors have no authenticated user session | Require CRM login; accept arbitrary payloads | Enables simulation; public surface needs strict validation and rate limits | **Approved** |
+| Public allowlisted tracking API with abuse controls | Public MarketPulse visitors have no authenticated user session | Require CRM login; accept arbitrary payloads | Enables public tracking; public surface needs strict validation and rate limits | **Approved** |
 | Services own domain workflows and atomic guards | Cross-document invariants must be enforced centrally | Model hooks; route/controller logic | Easier to test; service boundaries need discipline | **Approved** |
 | Event-triggered campaign audience updates plus reconciliation | Keeps dynamic membership timely and repairs missed triggers | Full recompute on every read; periodic-only scan | More write-path work; avoids stale audiences between scans | **Approved** |
 | Durable Notifications plus unique reminder dedupe key | Prevents duplicate task/date reminders | Separate ReminderLogs; in-memory sent set | Durable guard; key and timezone must be consistent | **Approved** |

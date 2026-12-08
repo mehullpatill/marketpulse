@@ -50,9 +50,20 @@ export function enforceJsonMediaTypes(req, _res, next) {
  * Apply baseline HTTP security headers, proxy trust, cookie parser, media-type guard, and JSON limits.
  */
 export function applySecurityMiddleware(app, config, options = {}) {
+  const isHttpsOrigin = String(config?.CRM_ORIGIN || '').startsWith('https://');
   app.set('trust proxy', config.TRUST_PROXY);
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'upgrade-insecure-requests': isHttpsOrigin ? [] : null,
+        },
+      },
+      strictTransportSecurity: isHttpsOrigin ? undefined : false,
+    })
+  );
   app.use(cookieParser());
   app.use('/api', enforceJsonMediaTypes);
 

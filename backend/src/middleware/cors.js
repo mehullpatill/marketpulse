@@ -1,11 +1,11 @@
 import cors from 'cors';
 
 /**
- * Exact-origin CORS allowlist exclusively for unauthenticated public demo tracking routes.
+ * Exact-origin CORS allowlist exclusively for unauthenticated public visitor tracking routes.
  * Never enables credentials or wildcard `*` origins (architecture.md §4).
  */
-export function createTrackingCorsMiddleware(demoOrigin) {
-  const allowedOrigin = new URL(demoOrigin).origin;
+export function createTrackingCorsMiddleware(crmOrigin) {
+  const allowedOrigin = new URL(crmOrigin).origin;
 
   return cors({
     origin(origin, callback) {

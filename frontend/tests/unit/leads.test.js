@@ -28,10 +28,10 @@ describe('Frontend TASK-003 Leads unit tests', () => {
     expect(canFilterUnassignedOrAssignee(ROLES.SALES_REP)).toBe(false);
 
     const mmNav = getNavItemsForRole(ROLES.MARKETING_MANAGER);
-    expect(mmNav.some((item) => item.to === '/leads')).toBe(false);
+    expect(mmNav.some((item) => item.to === '/app/leads')).toBe(false);
 
     const repNav = getNavItemsForRole(ROLES.SALES_REP);
-    expect(repNav.find((item) => item.to === '/leads')?.implemented).toBe(true);
+    expect(repNav.find((item) => item.to === '/app/leads')?.implemented).toBe(true);
   });
 
   it('enforces final-status reopening rules for Sales Rep vs Admin and Sales Manager', () => {

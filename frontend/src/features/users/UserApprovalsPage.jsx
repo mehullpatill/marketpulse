@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PaginationBar } from '../../components/PaginationBar.jsx';
+import { useAuth } from '../../hooks/useAuth.js';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import {
   approveUser,
+  changeUserRole,
+  deleteUser,
+  disableUser,
   listActiveSalesManagers,
+  listActiveUsers,
   listUsers,
   rejectUser,
   setUserManager,
@@ -12,9 +17,14 @@ import { ROLES } from '../../utils/navigation.js';
 import { formatDateTime } from '../companies/companyUtils.js';
 import {
   buildApprovePayload,
+  buildChangeRolePayload,
   canApproveUser,
   canAssignManager,
+  canChangeUserRole,
+  canDeleteUser,
+  canDisableUser,
   canRejectUser,
+  getCompatibleReplacements,
   getUserStatusBadgeClass,
   USER_ROLES,
   USER_SORT_OPTIONS,
@@ -23,6 +33,7 @@ import {
 } from './userUtils.js';
 
 export function UserApprovalsPage() {
+  const { user: currentUser, refreshSession } = useAuth();
   const [searchInput, setSearchInput] = useState('');
   const debouncedQuery = useDebouncedValue(searchInput, 300);
 
@@ -35,6 +46,7 @@ export function UserApprovalsPage() {
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [managers, setManagers] = useState([]);
+  const [activeUsers, setActiveUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -49,6 +61,17 @@ export function UserApprovalsPage() {
   const [managerTarget, setManagerTarget] = useState(null);
   const [selectedManagerId, setSelectedManagerId] = useState('');
 
+  const [roleTarget, setRoleTarget] = useState(null);
+  const [nextRole, setNextRole] = useState(ROLES.SALES_REP);
+  const [roleManagerId, setRoleManagerId] = useState('');
+  const [roleReplacementId, setRoleReplacementId] = useState('');
+
+  const [disableTarget, setDisableTarget] = useState(null);
+  const [disableReplacementId, setDisableReplacementId] = useState('');
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteReplacementId, setDeleteReplacementId] = useState('');
+
   const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,11 +83,31 @@ export function UserApprovalsPage() {
     return map;
   }, [managers]);
 
+  const activeAdminCount = useMemo(
+    () => activeUsers.filter((u) => u.role === ROLES.ADMIN).length,
+    [activeUsers]
+  );
+
+  const roleReplacements = useMemo(
+    () => getCompatibleReplacements(roleTarget, activeUsers),
+    [roleTarget, activeUsers]
+  );
+
+  const disableReplacements = useMemo(
+    () => getCompatibleReplacements(disableTarget, activeUsers),
+    [disableTarget, activeUsers]
+  );
+
+  const deleteReplacements = useMemo(
+    () => getCompatibleReplacements(deleteTarget, activeUsers),
+    [deleteTarget, activeUsers]
+  );
+
   const fetchUsersAndManagers = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [usersRes, activeManagers] = await Promise.all([
+      const [usersRes, activeManagers, allActive] = await Promise.all([
         listUsers({
           page,
           pageSize: 20,
@@ -75,10 +118,12 @@ export function UserApprovalsPage() {
           status: statusFilter,
         }),
         listActiveSalesManagers(),
+        listActiveUsers(),
       ]);
       setItems(usersRes.items || []);
       setPagination(usersRes.pagination || null);
       setManagers(activeManagers || []);
+      setActiveUsers(allActive || []);
     } catch (err) {
       setError(err?.message || 'Failed to load users.');
     } finally {
@@ -111,6 +156,34 @@ export function UserApprovalsPage() {
   function openManagerModal(targetUser) {
     setManagerTarget(targetUser);
     setSelectedManagerId(targetUser.managerId || managers[0]?.id || '');
+    setModalError('');
+    setSuccessMessage('');
+  }
+
+  function openRoleModal(targetUser) {
+    setRoleTarget(targetUser);
+    setNextRole(targetUser.role || ROLES.SALES_REP);
+    const defaultMgr =
+      targetUser.managerId ||
+      managers.find((m) => String(m.id) !== String(targetUser.id))?.id ||
+      '';
+    setRoleManagerId(defaultMgr);
+    setRoleReplacementId('');
+    setModalError('');
+    setSuccessMessage('');
+  }
+
+  function openDisableModal(targetUser) {
+    setDisableTarget(targetUser);
+    setDisableReplacementId('');
+    setModalError('');
+    setSuccessMessage('');
+  }
+
+  function openDeleteModal(targetUser) {
+    setDeleteTarget(targetUser);
+    const compatible = getCompatibleReplacements(targetUser, activeUsers);
+    setDeleteReplacementId(compatible[0]?.id || '');
     setModalError('');
     setSuccessMessage('');
   }
@@ -185,14 +258,128 @@ export function UserApprovalsPage() {
     }
   }
 
+  async function handleConfirmRoleChange(event) {
+    event.preventDefault();
+    if (submitting || !roleTarget) return;
+
+    if (
+      roleTarget.role === ROLES.ADMIN &&
+      nextRole !== ROLES.ADMIN &&
+      activeAdminCount <= 1
+    ) {
+      setModalError('Cannot demote the last Active Admin.');
+      return;
+    }
+
+    const { payload, error: validationError } = buildChangeRolePayload({
+      role: nextRole,
+      managerId: roleManagerId,
+      replacementUserId: roleReplacementId,
+    });
+    if (!payload) {
+      setModalError(validationError);
+      return;
+    }
+
+    if (payload.managerId && String(payload.managerId) === String(roleTarget.id)) {
+      setModalError('A user cannot be assigned as their own manager.');
+      return;
+    }
+
+    setSubmitting(true);
+    setModalError('');
+    try {
+      const res = await changeUserRole(roleTarget.id, payload);
+      const updated = res.user;
+      setRoleTarget(null);
+      setSuccessMessage(`Updated role for ${updated.name} to ${updated.role}.`);
+      await fetchUsersAndManagers();
+      if (String(updated.id) === String(currentUser?.id)) {
+        await refreshSession();
+      }
+    } catch (err) {
+      setModalError(err?.message || 'Unable to change user role.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmDisable(event) {
+    event.preventDefault();
+    if (submitting || !disableTarget) return;
+
+    if (disableTarget.role === ROLES.ADMIN && activeAdminCount <= 1) {
+      setModalError('Cannot disable the last Active Admin.');
+      return;
+    }
+
+    setSubmitting(true);
+    setModalError('');
+    try {
+      const res = await disableUser(disableTarget.id, {
+        replacementUserId: disableReplacementId || undefined,
+      });
+      const updated = res.user;
+      setDisableTarget(null);
+      setSuccessMessage(`Disabled account for ${updated.name}.`);
+      await fetchUsersAndManagers();
+      if (String(updated.id) === String(currentUser?.id)) {
+        await refreshSession();
+      }
+    } catch (err) {
+      setModalError(err?.message || 'Unable to disable user account.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmDelete(event) {
+    event.preventDefault();
+    if (submitting || !deleteTarget) return;
+
+    if (String(deleteTarget.id) === String(currentUser?.id)) {
+      setModalError('Administrators cannot delete their own account.');
+      return;
+    }
+
+    if (
+      deleteTarget.role === ROLES.ADMIN &&
+      deleteTarget.status === 'Active' &&
+      activeAdminCount <= 1
+    ) {
+      setModalError('Cannot delete the last Active Admin.');
+      return;
+    }
+
+    if (!deleteReplacementId) {
+      setModalError('Select a compatible Active replacement user before deleting.');
+      return;
+    }
+
+    setSubmitting(true);
+    setModalError('');
+    try {
+      await deleteUser(deleteTarget.id, { replacementUserId: deleteReplacementId });
+      const deletedName = deleteTarget.name;
+      setDeleteTarget(null);
+      setSuccessMessage(`Deleted user ${deletedName} and reassigned dependent records.`);
+      await fetchUsersAndManagers();
+    } catch (err) {
+      setModalError(err?.message || 'Unable to delete user.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          User Approvals
+          User Management &amp; Approvals
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Review pending registrations, assign roles, and manage Sales Representative reporting lines.
+          Review pending registrations, manage roles, assign Sales Representative managers, and
+          safely disable or delete accounts.
         </p>
       </div>
 
@@ -327,85 +514,114 @@ export function UserApprovalsPage() {
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-10 text-center text-sm text-slate-500"
-                  >
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
                     Loading users...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-10 text-center text-sm text-slate-500"
-                  >
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
                     No users match your filters.
                   </td>
                 </tr>
               ) : (
-                items.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/80">
-                    <td className="px-4 py-3.5 font-medium text-slate-900">
-                      {u.name}
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600">{u.email}</td>
-                    <td className="px-4 py-3.5 text-slate-700">{u.role}</td>
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getUserStatusBadgeClass(
-                          u.status
-                        )}`}
-                      >
-                        {u.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600">
-                      {u.managerId
-                        ? managerNameMap.get(u.managerId) || u.managerId
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600">
-                      {formatDateTime(u.createdAt)}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                        {canApproveUser(u) && (
-                          <button
-                            type="button"
-                            onClick={() => openApproveModal(u)}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
-                          >
-                            Approve
-                          </button>
+                items.map((u) => {
+                  const isSelf = String(u.id) === String(currentUser?.id);
+                  const canApprove = canApproveUser(u);
+                  const canReject = canRejectUser(u);
+                  const canManager = canAssignManager(u);
+                  const canRole = canChangeUserRole(u);
+                  const canDisable = canDisableUser(u);
+                  const canDelete = canDeleteUser(u, currentUser?.id);
+
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-50/80">
+                      <td className="px-4 py-3.5 font-medium text-slate-900">
+                        {u.name}
+                        {isSelf && (
+                          <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            You
+                          </span>
                         )}
-                        {canRejectUser(u) && (
-                          <button
-                            type="button"
-                            onClick={() => openRejectModal(u)}
-                            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                          >
-                            Reject
-                          </button>
-                        )}
-                        {canAssignManager(u) && (
-                          <button
-                            type="button"
-                            onClick={() => openManagerModal(u)}
-                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            {u.managerId ? 'Change manager' : 'Assign manager'}
-                          </button>
-                        )}
-                        {!canApproveUser(u) &&
-                          !canRejectUser(u) &&
-                          !canAssignManager(u) && (
-                            <span className="text-xs text-slate-400">—</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600">{u.email}</td>
+                      <td className="px-4 py-3.5 text-slate-700">{u.role}</td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getUserStatusBadgeClass(
+                            u.status
+                          )}`}
+                        >
+                          {u.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600">
+                        {u.managerId ? managerNameMap.get(u.managerId) || u.managerId : '—'}
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600">
+                        {formatDateTime(u.createdAt)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {canApprove && (
+                            <button
+                              type="button"
+                              onClick={() => openApproveModal(u)}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                            >
+                              Approve
+                            </button>
                           )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {canReject && (
+                            <button
+                              type="button"
+                              onClick={() => openRejectModal(u)}
+                              className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                            >
+                              Reject
+                            </button>
+                          )}
+                          {canManager && (
+                            <button
+                              type="button"
+                              onClick={() => openManagerModal(u)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {u.managerId ? 'Change manager' : 'Assign manager'}
+                            </button>
+                          )}
+                          {canRole && (
+                            <button
+                              type="button"
+                              onClick={() => openRoleModal(u)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Change role
+                            </button>
+                          )}
+                          {canDisable && (
+                            <button
+                              type="button"
+                              onClick={() => openDisableModal(u)}
+                              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                            >
+                              Disable
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => openDeleteModal(u)}
+                              className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -422,10 +638,7 @@ export function UserApprovalsPage() {
           aria-labelledby="approve-user-title"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2
-              id="approve-user-title"
-              className="text-lg font-semibold text-slate-900"
-            >
+            <h2 id="approve-user-title" className="text-lg font-semibold text-slate-900">
               Approve {approveTarget.name}
             </h2>
             <p className="mt-1 text-sm text-slate-600">{approveTarget.email}</p>
@@ -441,10 +654,7 @@ export function UserApprovalsPage() {
               )}
 
               <div>
-                <label
-                  htmlFor="approve-role"
-                  className="block text-sm font-medium text-slate-700"
-                >
+                <label htmlFor="approve-role" className="block text-sm font-medium text-slate-700">
                   Role
                 </label>
                 <select
@@ -488,11 +698,6 @@ export function UserApprovalsPage() {
                       </option>
                     ))}
                   </select>
-                  {managers.length === 0 && (
-                    <p className="mt-1 text-xs text-amber-700">
-                      No Active Sales Managers available. Approve a Sales Manager first.
-                    </p>
-                  )}
                 </div>
               )}
 
@@ -526,18 +731,13 @@ export function UserApprovalsPage() {
           aria-labelledby="reject-user-title"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2
-              id="reject-user-title"
-              className="text-lg font-semibold text-slate-900"
-            >
+            <h2 id="reject-user-title" className="text-lg font-semibold text-slate-900">
               Reject user registration?
             </h2>
             <p className="mt-2 text-sm text-slate-600">
               Reject pending account for{' '}
-              <span className="font-semibold text-slate-900">
-                {rejectTarget.name}
-              </span>{' '}
-              ({rejectTarget.email})?
+              <span className="font-semibold text-slate-900">{rejectTarget.name}</span> (
+              {rejectTarget.email})?
             </p>
 
             {modalError && (
@@ -579,10 +779,7 @@ export function UserApprovalsPage() {
           aria-labelledby="assign-manager-title"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2
-              id="assign-manager-title"
-              className="text-lg font-semibold text-slate-900"
-            >
+            <h2 id="assign-manager-title" className="text-lg font-semibold text-slate-900">
               Assign manager for {managerTarget.name}
             </h2>
             <p className="mt-1 text-sm text-slate-600">{managerTarget.email}</p>
@@ -637,6 +834,293 @@ export function UserApprovalsPage() {
                   className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : 'Save manager'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {roleTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-role-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 id="change-role-title" className="text-lg font-semibold text-slate-900">
+              Change role for {roleTarget.name}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Current role: {roleTarget.role} · Status: {roleTarget.status}
+            </p>
+
+            <form onSubmit={handleConfirmRoleChange} noValidate className="mt-4 space-y-4">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                >
+                  {modalError}
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="change-role-select" className="block text-sm font-medium text-slate-700">
+                  New role
+                </label>
+                <select
+                  id="change-role-select"
+                  value={nextRole}
+                  onChange={(e) => {
+                    setNextRole(e.target.value);
+                    setModalError('');
+                  }}
+                  className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  {USER_ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {nextRole === ROLES.SALES_REP && (
+                <div>
+                  <label
+                    htmlFor="change-role-managerId"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Sales Manager <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    id="change-role-managerId"
+                    value={roleManagerId}
+                    onChange={(e) => {
+                      setRoleManagerId(e.target.value);
+                      setModalError('');
+                    }}
+                    className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="">Select Active Sales Manager...</option>
+                    {managers
+                      .filter((mgr) => String(mgr.id) !== String(roleTarget.id))
+                      .map((mgr) => (
+                        <option key={mgr.id} value={mgr.id}>
+                          {mgr.name} ({mgr.email})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              {nextRole !== roleTarget.role && (
+                <div>
+                  <label
+                    htmlFor="change-role-replacement"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Replacement user (required if dependent records or direct reports exist)
+                  </label>
+                  <select
+                    id="change-role-replacement"
+                    value={roleReplacementId}
+                    onChange={(e) => {
+                      setRoleReplacementId(e.target.value);
+                      setModalError('');
+                    }}
+                    className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="">None (only valid if no dependents)</option>
+                    {roleReplacements.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name} ({candidate.role})
+                      </option>
+                    ))}
+                  </select>
+                  {roleTarget.role === ROLES.SALES_MANAGER && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Note: Sales Managers with direct reports require an Active Sales Manager
+                      replacement.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setRoleTarget(null)}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Updating...' : 'Save role'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {disableTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="disable-user-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 id="disable-user-title" className="text-lg font-semibold text-slate-900">
+              Disable {disableTarget.name}?
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Role: {disableTarget.role} · Disabling immediately revokes login and Socket.IO
+              access.
+            </p>
+
+            <form onSubmit={handleConfirmDisable} noValidate className="mt-4 space-y-4">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                >
+                  {modalError}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="disable-replacementId"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Replacement user (required if dependent records or direct reports exist)
+                </label>
+                <select
+                  id="disable-replacementId"
+                  value={disableReplacementId}
+                  onChange={(e) => {
+                    setDisableReplacementId(e.target.value);
+                    setModalError('');
+                  }}
+                  className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="">None (only valid if no dependents)</option>
+                  {disableReplacements.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name} ({candidate.role})
+                    </option>
+                  ))}
+                </select>
+                {disableTarget.role === ROLES.SALES_MANAGER && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Sales Managers with direct reports require an Active Sales Manager replacement.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setDisableTarget(null)}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Disabling...' : 'Confirm disable'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-user-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 id="delete-user-title" className="text-lg font-semibold text-slate-900">
+              Delete {deleteTarget.name}?
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Role: {deleteTarget.role} · Status: {deleteTarget.status}. Historical audit fields
+              remain preserved while owned companies, leads, tasks, and direct reports are
+              reassigned transactionally.
+            </p>
+
+            <form onSubmit={handleConfirmDelete} noValidate className="mt-4 space-y-4">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                >
+                  {modalError}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="delete-replacementId"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Compatible Active replacement user <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  id="delete-replacementId"
+                  value={deleteReplacementId}
+                  onChange={(e) => {
+                    setDeleteReplacementId(e.target.value);
+                    setModalError('');
+                  }}
+                  className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="">Select compatible Active replacement...</option>
+                  {deleteReplacements.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name} ({candidate.role})
+                    </option>
+                  ))}
+                </select>
+                {deleteTarget.role === ROLES.SALES_MANAGER && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Sales Managers with direct reports require an Active Sales Manager replacement.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Deleting...' : 'Confirm delete'}
                 </button>
               </div>
             </form>

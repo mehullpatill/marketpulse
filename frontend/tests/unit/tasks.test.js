@@ -37,10 +37,10 @@ describe('task role capabilities and navigation', () => {
     expect(isTaskAssigneeForcedToSelf(ROLES.SALES_MANAGER)).toBe(false);
 
     const marketingNav = getNavItemsForRole(ROLES.MARKETING_MANAGER);
-    expect(marketingNav.some((item) => item.to === '/tasks')).toBe(false);
+    expect(marketingNav.some((item) => item.to === '/app/tasks')).toBe(false);
 
     const salesRepNav = getNavItemsForRole(ROLES.SALES_REP);
-    expect(salesRepNav.find((item) => item.to === '/tasks')?.implemented).toBe(true);
+    expect(salesRepNav.find((item) => item.to === '/app/tasks')?.implemented).toBe(true);
   });
 });
 

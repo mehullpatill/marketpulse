@@ -128,7 +128,6 @@ const envSchema = z
       }
     }),
     CRM_ORIGIN: z.string().trim().optional(),
-    DEMO_ORIGIN: z.string().trim().optional(),
     SEED_ADMIN_NAME: z.string().trim().optional(),
     SEED_ADMIN_EMAIL: z.string().trim().optional(),
     SEED_ADMIN_PASSWORD: z.string().optional(),
@@ -147,20 +146,6 @@ const envSchema = z
         code: 'custom',
         path: ['CRM_ORIGIN'],
         message: 'CRM_ORIGIN must be a valid HTTP(S) URL',
-      });
-    }
-
-    if (isProd && !data.DEMO_ORIGIN) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DEMO_ORIGIN'],
-        message: 'DEMO_ORIGIN is required in production',
-      });
-    } else if (data.DEMO_ORIGIN && !isValidHttpOrigin(data.DEMO_ORIGIN)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DEMO_ORIGIN'],
-        message: 'DEMO_ORIGIN must be a valid HTTP(S) URL',
       });
     }
   });
@@ -182,12 +167,10 @@ export function parseEnv(rawEnv = process.env) {
 
   const parsed = result.data;
   const crmOriginRaw = parsed.CRM_ORIGIN || 'http://localhost:5173';
-  const demoOriginRaw = parsed.DEMO_ORIGIN || 'http://localhost:5500';
 
   return Object.freeze({
     ...parsed,
     CRM_ORIGIN: new URL(crmOriginRaw).origin,
-    DEMO_ORIGIN: new URL(demoOriginRaw).origin,
   });
 }
 

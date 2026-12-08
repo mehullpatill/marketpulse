@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { AccountSettingsModal } from '../features/auth/AccountSettingsModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useNotifications } from '../hooks/useNotifications.js';
 import { getNavItemsForRole } from '../utils/navigation.js';
 
 const SOCKET_STATUS_STYLES = {
@@ -12,8 +14,10 @@ const SOCKET_STATUS_STYLES = {
 
 export function AppLayout() {
   const { user, logout, socketStatus, socketError } = useAuth();
+  const { unreadCount } = useNotifications();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const navigate = useNavigate();
 
   const navItems = getNavItemsForRole(user?.role);
@@ -64,7 +68,7 @@ export function AppLayout() {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
+              end={item.to === '/app/dashboard'}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
                 `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
@@ -75,6 +79,14 @@ export function AppLayout() {
               }
             >
               <span>{item.label}</span>
+              {item.to === '/app/notifications' && unreadCount > 0 && (
+                <span
+                  aria-label={`${unreadCount} unread notifications`}
+                  className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                >
+                  {unreadCount}
+                </span>
+              )}
               {!item.implemented && (
                 <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                   Planned
@@ -93,14 +105,26 @@ export function AppLayout() {
             <p className="truncate text-sm font-semibold text-slate-900">{user?.name}</p>
             <p className="truncate text-xs text-slate-500">{user?.role}</p>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loggingOut ? 'Signing out...' : 'Sign out'}
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(false);
+                setShowSettingsModal(true);
+              }}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              Account settings
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loggingOut ? 'Signing out...' : 'Sign out'}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -122,6 +146,10 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      {showSettingsModal && (
+        <AccountSettingsModal onClose={() => setShowSettingsModal(false)} />
+      )}
     </div>
   );
 }

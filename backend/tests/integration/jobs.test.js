@@ -250,7 +250,6 @@ describe('TASK-016 Reminder job, concurrency dedupe, audience reconciliation, an
         JWT_SECRET: 'jobs-lifecycle-jwt-secret-123456',
         JWT_EXPIRES_IN: '1h',
         CRM_ORIGIN: 'http://localhost:5173',
-        DEMO_ORIGIN: 'http://localhost:5500',
         APP_TIMEZONE: 'Asia/Kolkata',
         TRUST_PROXY: '0',
       },

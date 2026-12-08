@@ -10,6 +10,10 @@ export function canWriteContacts(role) {
   );
 }
 
+export function canDeleteContacts(role) {
+  return role === ROLES.ADMIN || role === ROLES.SALES_MANAGER;
+}
+
 export function normalizeContactPhone(rawPhone) {
   if (typeof rawPhone !== 'string') {
     return null;

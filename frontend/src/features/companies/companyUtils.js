@@ -41,6 +41,10 @@ export function canArchiveOrRestoreCompany(role) {
   return role === ROLES.ADMIN || role === ROLES.SALES_MANAGER;
 }
 
+export function canAssignCompanyOwner(role) {
+  return role === ROLES.ADMIN || role === ROLES.SALES_MANAGER;
+}
+
 export function canViewArchivedCompanies(role) {
   return role === ROLES.ADMIN || role === ROLES.SALES_MANAGER;
 }

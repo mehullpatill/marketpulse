@@ -16,7 +16,7 @@ describe('env configuration parser', () => {
     expect(config.JWT_EXPIRES_IN).toBe('1h');
     expect(config.TRUST_PROXY).toBe(false);
     expect(config.CRM_ORIGIN).toBe('http://localhost:5173');
-    expect(config.DEMO_ORIGIN).toBe('http://localhost:5500');
+    expect(config.DEMO_ORIGIN).toBeUndefined();
     expect(Object.isFrozen(config)).toBe(true);
   });
 
@@ -63,10 +63,10 @@ describe('env configuration parser', () => {
     expect(() => parseEnv({ ...BASE_VALID_ENV, PORT: 'abc' })).toThrow(/PORT/);
   });
 
-  it('requires CRM_ORIGIN and DEMO_ORIGIN in production and validates HTTP(S) URLs', () => {
+  it('requires CRM_ORIGIN in production and validates HTTP(S) URLs', () => {
     expect(() =>
       parseEnv({ ...BASE_VALID_ENV, NODE_ENV: 'production' })
-    ).toThrow(/CRM_ORIGIN.*DEMO_ORIGIN/);
+    ).toThrow(/CRM_ORIGIN/);
 
     expect(() =>
       parseEnv({ ...BASE_VALID_ENV, CRM_ORIGIN: 'ftp://invalid.example.com' })
@@ -76,10 +76,8 @@ describe('env configuration parser', () => {
       ...BASE_VALID_ENV,
       NODE_ENV: 'production',
       CRM_ORIGIN: 'https://crm.example.com/app',
-      DEMO_ORIGIN: 'https://demo.example.com/',
     });
     expect(prod.CRM_ORIGIN).toBe('https://crm.example.com');
-    expect(prod.DEMO_ORIGIN).toBe('https://demo.example.com');
   });
 
   it('parses TRUST_PROXY cleanly for false, 0, hop counts, presets, and subnet lists', () => {

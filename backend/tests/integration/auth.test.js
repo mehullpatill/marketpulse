@@ -11,7 +11,6 @@ import { User } from '../../src/models/User.js';
 import { seedAdmin } from '../../src/scripts/seedAdmin.js';
 
 const CRM_ORIGIN = 'http://localhost:5173';
-const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'integration-test-jwt-secret-key-1234';
 
 function buildAuthTestApp(overrides = {}) {
@@ -21,7 +20,6 @@ function buildAuthTestApp(overrides = {}) {
     JWT_SECRET,
     JWT_EXPIRES_IN: '1h',
     CRM_ORIGIN,
-    DEMO_ORIGIN,
     TRUST_PROXY: '0',
   });
 

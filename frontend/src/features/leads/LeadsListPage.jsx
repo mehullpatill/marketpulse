@@ -400,7 +400,7 @@ export function LeadsListPage() {
                   <tr key={lead.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-medium text-slate-900">
                       <Link
-                        to={`/leads/${lead.id}`}
+                        to={`/app/leads/${lead.id}`}
                         className="text-indigo-700 hover:underline"
                       >
                         {lead.title}
@@ -418,7 +418,7 @@ export function LeadsListPage() {
                     <td className="px-4 py-3 text-slate-700">
                       <div>
                         <Link
-                          to={`/companies/${lead.companyId}`}
+                          to={`/app/companies/${lead.companyId}`}
                           className="text-indigo-600 hover:underline"
                         >
                           {companyNameMap.get(lead.companyId) || lead.companyId}
@@ -427,7 +427,7 @@ export function LeadsListPage() {
                       {lead.contactId && (
                         <div className="text-xs">
                           <Link
-                            to={`/contacts/${lead.contactId}`}
+                            to={`/app/contacts/${lead.contactId}`}
                             className="text-slate-600 hover:underline"
                           >
                             {contactMap.get(lead.contactId) || lead.contactId}

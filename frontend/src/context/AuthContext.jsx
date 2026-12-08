@@ -1,9 +1,11 @@
 import { createContext, useCallback, useEffect, useState } from 'react';
 import {
+  changeOwnPasswordRequest,
   fetchCurrentUser,
   loginRequest,
   logoutRequest,
   registerRequest,
+  updateOwnProfileRequest,
 } from '../services/authApi.js';
 import {
   connectAuthenticatedSocket,
@@ -96,6 +98,16 @@ export function AuthProvider({ children }) {
     return registerRequest(payload);
   }, []);
 
+  const updateOwnProfile = useCallback(async (payload) => {
+    const updatedUser = await updateOwnProfileRequest(payload);
+    setUser(updatedUser);
+    return updatedUser;
+  }, []);
+
+  const changeOwnPassword = useCallback(async (payload) => {
+    await changeOwnPasswordRequest(payload);
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
@@ -119,6 +131,8 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshSession,
+        updateOwnProfile,
+        changeOwnPassword,
       }}
     >
       {children}

@@ -1,10 +1,10 @@
 # MarketPulse — API Contract (Parts A & B)
 
-**Status:** Approved v1.7 · Parts A & B · 9 December 2026
-**Scope:** Approved API contract for Part A and Part B resource endpoints, public demo tracking, analytics, and Socket.IO.
-**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.4, and supervisor-approved decisions A1–A4, B1–B7, notification actor suppression, the task-assignee eligibility clarification, TASK-014 analytics rules, and the TASK-006 role-change `managerId` clarification dated 9 December 2026.
+**Status:** Approved v1.8 · Parts A & B · 9 December 2026
+**Scope:** Approved API contract for Part A and Part B resource endpoints, public visitor tracking, analytics, and Socket.IO.
+**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.4, and supervisor-approved decisions A1–A4, B1–B7, notification actor suppression, the task-assignee eligibility clarification, TASK-014 analytics rules, the TASK-006 role-change `managerId` clarification, and the Single MarketPulse Application architecture change dated 9 December 2026.
 
-Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.7 incorporates A1–A4, B1–B7, notification actor suppression, the task-assignee eligibility clarification, TASK-014 analytics rules, and the TASK-006 role-change `managerId` clarification; removes Lead deletion and retains Contact deletion as a later endpoint.
+Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.8 updates public tracking origin assumptions for the unified React frontend (`CRM_ORIGIN` replaces the separate `DEMO_ORIGIN` deployment assumption while preserving all endpoint paths, payloads, and business rules).
 
 ## A1. Endpoint path baseline
 
@@ -16,7 +16,7 @@ The original assessment reference table specifies POST /api/auth/register, POST 
 - **Approved:** Base path /api; JSON request/response bodies for CRM APIs.
 - **Recommendation:** Require Content-Type and Accept application/json; unsupported media types return 415 UNSUPPORTED_MEDIA_TYPE.
 - **Approved:** Serialize timestamps as ISO-8601 UTC strings. Persisted dates are BSON Dates; never serialize local-time strings.
-- Public demo tracking is unauthenticated, uses exact-origin CORS, has no auth cookie, and is the only state-changing /api route excluded from the Origin/custom-header middleware.
+- Public visitor tracking is unauthenticated, originates from the MarketPulse frontend origin (`CRM_ORIGIN`), uses exact-origin CORS (`CRM_ORIGIN`), has no auth cookie, and is the only state-changing `/api` route excluded from the `Origin`/`X-Requested-With` CSRF middleware.
 
 ### Success and error envelopes
 
@@ -100,9 +100,9 @@ Malformed JSON is 400; validation errors for parsed requests are 422. CSRF failu
 
 ### Cookie, CSRF and state-changing requests
 - **Approved:** JWT in httpOnly cookie; one-hour sliding expiry. Attributes: HttpOnly, Secure on HTTPS, SameSite=Lax, Path=/, host-only where possible, one-hour Max-Age/expiry. Refresh expiry on authenticated activity; logout clears matching attributes.
-- **Approved:** Origin/custom-header middleware applies to every state-changing /api route, including public register and login, and all authenticated POST/PUT/PATCH/DELETE routes. The sole exclusion is the public demo tracking endpoint. Require an allowed configured Origin and header X-Requested-With: XMLHttpRequest.
+- **Approved:** Origin/custom-header middleware applies to every state-changing /api route, including public register and login, and all authenticated POST/PUT/PATCH/DELETE routes. The sole exclusion is the public visitor tracking endpoint. Require an allowed configured Origin and header X-Requested-With: XMLHttpRequest.
 - **Approved:** CSRF rejection returns 403 CSRF_ORIGIN_REJECTED. Login/register have no auth cookie but still require the Origin/header check.
-- Production CRM is same-origin; no cross-origin credentialed CRM CORS. Demo tracking uses separate exact-origin CORS, no cookie and public abuse controls.
+- Production MarketPulse frontend and API are same-origin; no cross-origin credentialed CRM CORS. Public tracking uses exact-origin CORS (`CRM_ORIGIN`), no cookie, and public abuse controls.
 
 ### Public endpoint rate limits and proxy trust
 - **Approved:** Login: 10 requests per 15 minutes per IP. Registration: 5 requests per hour per IP. Tracking: 60 requests per minute per IP and 30 requests per minute per visitorId.
@@ -477,7 +477,7 @@ Schema reference: `database-schema.md` §2.3. Authorization reference: `auth-mat
 - **Data scope and ownership rules:** Target companyId must be active (archivedAt: null) and within caller's scope (Admin: G; Sales Manager: T+P; Sales Representative: owned company company.ownerId = currentUser._id).
 - **Request parameters and body:**
   - Body: `companyId` (required ObjectId), `firstName` (required, trim, non-empty, max 100), `lastName` (optional, max 100), `email` (optional, valid email, trim/lowercase), `phone` (optional, normalized international format), `jobTitle` (optional, max 120).
-- **Validation rules:** Reject unknown keys and reject client-supplied `visitorId` on CRM create (`visitorId` is reserved for demo-website visitor identity flow; mark immutability as **Recommendation**). Validate email format and international phone format without assuming a single country code.
+- **Validation rules:** Reject unknown keys and reject client-supplied `visitorId` on CRM create (`visitorId` is reserved for public MarketPulse visitor identity flow; mark immutability as **Recommendation**). Validate email format and international phone format without assuming a single country code.
 - **Success response:** `201`; `{ success: true, data: { contact: ContactDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404 NOT_FOUND` (company missing, archived, or out of scope); `422 VALIDATION_ERROR`.
 - **Business rules:** Reject creating a contact against an archived company (`database-schema.md` §2.3). Email is non-unique.
@@ -560,7 +560,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
   - Target `companyId` must be active (`archivedAt: null`) and within caller's scope (`Admin`: G; `Sales Manager`: T+P; `Sales Representative`: owned company `company.ownerId = currentUser._id`).
   - `assignedTo`: `Admin` may set any Active Sales Rep or Sales Manager, or omit (`null`); `Sales Manager` may set an Active Sales Rep in their team or an Active Sales Manager (including self), or omit for pool; `Sales Representative` has `assignedTo` forced server-side to `currentUser._id`.
 - **Request parameters and body:**
-  - Body: `title` (required, max 200), `companyId` (required ObjectId), `contactId` (optional ObjectId), `assignedTo` (optional/scoped ObjectId or null), `status` (optional, default `New`, allowed non-final or `New` — **Recommendation**: initial status defaults to `New`), `estimatedValue` (optional decimal >= 0, default `0`), `currency` (optional 3-letter uppercase ISO 4217 code), `expectedCloseDate` (optional ISO date), `source` (optional enum `campaign`|`referral`|`manual`|`other` — `website_form` reserved for public demo endpoint, **Recommendation**).
+  - Body: `title` (required, max 200), `companyId` (required ObjectId), `contactId` (optional ObjectId), `assignedTo` (optional/scoped ObjectId or null), `status` (optional, default `New`, allowed non-final or `New` — **Recommendation**: initial status defaults to `New`), `estimatedValue` (optional decimal >= 0, default `0`), `currency` (optional 3-letter uppercase ISO 4217 code), `expectedCloseDate` (optional ISO date), `source` (optional enum `campaign`|`referral`|`manual`|`other` — `website_form` reserved for public tracking endpoint, **Recommendation**).
 - **Validation rules:** Reject client-supplied `createdBy`, `campaignId` (per `architecture.md` §3: never trust client-supplied campaign attribution), `convertedAt`, `notes` (or accept initial note only via dedicated endpoint), and unknown keys (`422`). If `contactId` is supplied, verify `contact.companyId === lead.companyId`. Verify `assignedTo` user is `Active` and role is `Sales Representative` or `Sales Manager`.
 - **Success response:** `201`; `{ success: true, data: { lead: LeadDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404` (company/contact missing, archived, or out of scope); `409 CONFLICT` (`contact.companyId !== lead.companyId` or ineligible `assignedTo`); `422`.
@@ -670,14 +670,14 @@ All `metadata` fields are **optional**, must be flat primitive string values (tr
 
 ---
 
-## B5. Public Demo Website Tracking and Visitor Identification
+## B5. Public Visitor Tracking and Identification
 
 Schema references: `database-schema.md` §§2.2–2.7, 3.1. Architecture references: `architecture.md` §§4–5, 7–8. Requirements: `requirements-v1.0.md` §§1.5–1.7, 1.9, Addendum 2 U-12.
 
 ### 1. Ingest public visitor tracking event
 - **HTTP method and route:** `POST /api/public/tracking/events` *(Recommendation path)*
 - **Authentication:** Unauthenticated (no user JWT or auth cookie).
-- **Allowed roles:** Public demo website origin (`DEMO_ORIGIN` exact-origin CORS allowlist); excluded from CRM `Origin`/`X-Requested-With` CSRF middleware (`api-contract.md` §A2).
+- **Allowed roles:** Public MarketPulse frontend origin (`CRM_ORIGIN` exact-origin CORS allowlist; `http://localhost:5173` in local dev, same origin in production); excluded from CRM `Origin`/`X-Requested-With` CSRF middleware (`api-contract.md` §A2).
 - **Data scope and ownership rules:** Public surface; never discloses existing CRM company/contact/lead data in HTTP response.
 - **Request parameters and body:**
   - Header: `Idempotency-Key` (required, non-empty opaque string, max 128 chars).
@@ -701,12 +701,12 @@ Schema references: `database-schema.md` §§2.2–2.7, 3.1. Architecture referen
        - If `intentScore` changed, synchronously reevaluate active dynamic `CampaignAccounts` (`architecture.md` §7).
 - **Database operations:** Query `Activities` (idempotency), query `Contacts` by `visitorId`, insert `Activities`, conditional atomic update on `Companies`, optional `CampaignAccounts` update and `Notifications` insert.
 - **Transactional:** Atomic `idempotencyKey` unique insert + atomic conditional `Company` update (`database-schema.md` §2.5; no multi-doc transaction required for once-per-type score enforcement).
-- **Security & idempotency:** Rate limits: **60 req/min/IP** and **30 req/min/`visitorId`** (`TRUST_PROXY` resolved IP). Exact-origin CORS (`DEMO_ORIGIN`). Idempotent via `Idempotency-Key`.
+- **Security & idempotency:** Rate limits: **60 req/min/IP** and **30 req/min/`visitorId`** (`TRUST_PROXY` resolved IP). Exact-origin CORS (`CRM_ORIGIN`). Idempotent via `Idempotency-Key`.
 
-### 2. Submit demo identification / contact form
+### 2. Submit public enquiry / identification form
 - **HTTP method and route:** `POST /api/public/tracking/identify` *(Recommendation path)*
 - **Authentication:** Unauthenticated.
-- **Allowed roles:** Public demo website origin (`DEMO_ORIGIN` exact-origin CORS allowlist); excluded from CRM `Origin`/`X-Requested-With` CSRF middleware.
+- **Allowed roles:** Public MarketPulse frontend origin (`CRM_ORIGIN` exact-origin CORS allowlist); excluded from CRM `Origin`/`X-Requested-With` CSRF middleware.
 - **Data scope and ownership rules:** Public surface; creates/resolves CRM records server-side without returning internal CRM IDs/scores to the visitor.
 - **Request parameters and body:**
   - Header: `Idempotency-Key` (required, max 128 chars).
@@ -734,7 +734,7 @@ Schema references: `database-schema.md` §§2.2–2.7, 3.1. Architecture referen
      - If new Lead attributed to `campaignId` with `targetMetric === 'enquiries'`, check enquiry count >= `targetValue`, atomically claim `Campaign.targetReachedAt` (`{ _id, targetReachedAt: { $exists: false } }`), and emit `campaign_target_reached` to `campaign.createdBy` and all Active `Marketing Manager`s.
 - **Database operations:** Queries/writes across `Companies`, `Contacts`, `Activities`, `Campaigns`, `CampaignAccounts`, `Leads`, and `Notifications`.
 - **Transactional:** **Yes (Recommended/Required for multi-doc U-12 creation, backfill, and lead creation)**, with atomic conditional updates for scoring/target claim and post-commit Notification persistence + Socket.IO emission (`architecture.md` §8).
-- **Security & idempotency:** Rate limits: **60 req/min/IP** and **30 req/min/`visitorId`**. Exact-origin CORS (`DEMO_ORIGIN`). Idempotent via `Idempotency-Key`.
+- **Security & idempotency:** Rate limits: **60 req/min/IP** and **30 req/min/`visitorId`**. Exact-origin CORS (`CRM_ORIGIN`). Idempotent via `Idempotency-Key`.
 
 ---
 

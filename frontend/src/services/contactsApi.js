@@ -32,3 +32,9 @@ export async function updateContact(id, body) {
   const payload = await apiClient.patch(`/contacts/${id}`, body);
   return payload.data.contact;
 }
+
+export async function deleteContact(id, { replacementContactId } = {}) {
+  const body = replacementContactId ? { replacementContactId } : {};
+  const payload = await apiClient.delete(`/contacts/${id}`, { data: body });
+  return payload.data;
+}

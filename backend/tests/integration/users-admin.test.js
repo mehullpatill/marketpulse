@@ -14,7 +14,6 @@ import { User } from '../../src/models/User.js';
 import { AUTH_COOKIE_NAME } from '../../src/utils/authCookie.js';
 
 const CRM_ORIGIN = 'http://localhost:5173';
-const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'users-admin-integration-jwt-secret-1234';
 
 function buildApp(extraOptions = {}) {
@@ -24,7 +23,6 @@ function buildApp(extraOptions = {}) {
     JWT_SECRET,
     JWT_EXPIRES_IN: '1h',
     CRM_ORIGIN,
-    DEMO_ORIGIN,
     TRUST_PROXY: '0',
   });
 

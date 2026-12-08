@@ -57,7 +57,7 @@ export function TaskDetailPage() {
     setDeleteError('');
     try {
       await deleteTask(id);
-      navigate('/tasks', { replace: true });
+      navigate('/app/tasks', { replace: true });
     } catch (err) {
       setDeleteError(err?.message || 'Unable to delete task.');
     } finally {
@@ -77,7 +77,7 @@ export function TaskDetailPage() {
     return (
       <div className="space-y-4">
         <Link
-          to="/tasks"
+          to="/app/tasks"
           className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-800"
         >
           &larr; Back to tasks
@@ -109,7 +109,7 @@ export function TaskDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
-            to="/tasks"
+            to="/app/tasks"
             className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-800"
           >
             &larr; Back to tasks
@@ -191,7 +191,7 @@ export function TaskDetailPage() {
             <dd className="mt-1 text-sm font-medium text-slate-900">
               {companyId ? (
                 <Link
-                  to={`/companies/${companyId}`}
+                  to={`/app/companies/${companyId}`}
                   className="text-indigo-700 hover:underline"
                 >
                   {getRelationLabel(task.companyId, companyId)}
@@ -209,7 +209,7 @@ export function TaskDetailPage() {
             <dd className="mt-1 text-sm font-medium text-slate-900">
               {leadId ? (
                 <Link
-                  to={`/leads/${leadId}`}
+                  to={`/app/leads/${leadId}`}
                   className="text-indigo-700 hover:underline"
                 >
                   {getRelationLabel(task.leadId, leadId)}

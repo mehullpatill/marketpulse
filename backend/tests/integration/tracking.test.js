@@ -13,7 +13,6 @@ import { Notification } from '../../src/models/Notification.js';
 import { User } from '../../src/models/User.js';
 
 const CRM_ORIGIN = 'http://localhost:5173';
-const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'tracking-integration-jwt-secret-1234';
 
 function buildApp(extraOptions = {}) {
@@ -23,7 +22,6 @@ function buildApp(extraOptions = {}) {
     JWT_SECRET,
     JWT_EXPIRES_IN: '1h',
     CRM_ORIGIN,
-    DEMO_ORIGIN,
     TRUST_PROXY: '0',
   });
 
@@ -105,7 +103,7 @@ describe('TASK-010 Public tracking, identification, U-12, scoring, and notificat
     return { admin, smA, marketing, repA1 };
   }
 
-  it('creates §2.5 Activity indexes, enforces exact-origin DEMO_ORIGIN CORS, rate limits, and idempotency', async () => {
+  it('creates §2.5 Activity indexes, enforces exact-origin CRM_ORIGIN CORS, rate limits, and idempotency', async () => {
     const indexes = await Activity.collection.indexes();
     const indexDefs = indexes.map((i) => ({ key: i.key, unique: Boolean(i.unique) }));
     expect(indexDefs).toContainEqual({ key: { idempotencyKey: 1 }, unique: true });
@@ -115,14 +113,16 @@ describe('TASK-010 Public tracking, identification, U-12, scoring, and notificat
 
     const app = buildApp();
 
-    // Allowed DEMO_ORIGIN returns CORS header; disallowed origin omits it
+    // Allowed CRM_ORIGIN returns exact-origin CORS header without credentials; disallowed origin omits it
     const allowedRes = await request(app)
       .post('/api/public/tracking/events')
-      .set('Origin', DEMO_ORIGIN)
+      .set('Origin', CRM_ORIGIN)
       .set('Idempotency-Key', 'cors-key-1')
       .send({ visitorId: 'vis-cors', eventType: 'homepage_visit' });
     expect(allowedRes.status).toBe(201);
-    expect(allowedRes.headers['access-control-allow-origin']).toBe(DEMO_ORIGIN);
+    expect(allowedRes.headers['access-control-allow-origin']).toBe(CRM_ORIGIN);
+    expect(allowedRes.headers['access-control-allow-origin']).not.toBe('*');
+    expect(allowedRes.headers['access-control-allow-credentials']).toBeUndefined();
     expect(allowedRes.body.data).toEqual({
       activityId: expect.any(String),
       eventType: 'homepage_visit',

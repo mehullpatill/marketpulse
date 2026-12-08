@@ -390,7 +390,7 @@ export function TasksListPage() {
                     <tr key={task.id} className="hover:bg-slate-50/80">
                       <td className="px-4 py-3.5 font-medium text-slate-900">
                         <Link
-                          to={`/tasks/${task.id}`}
+                          to={`/app/tasks/${task.id}`}
                           className="text-indigo-700 hover:underline"
                         >
                           {task.title}
@@ -418,7 +418,7 @@ export function TasksListPage() {
                       <td className="px-4 py-3.5">
                         {companyId ? (
                           <Link
-                            to={`/companies/${companyId}`}
+                            to={`/app/companies/${companyId}`}
                             className="text-indigo-700 hover:underline"
                           >
                             {getRelationLabel(task.companyId, companyId)}
@@ -430,7 +430,7 @@ export function TasksListPage() {
                       <td className="px-4 py-3.5">
                         {leadId ? (
                           <Link
-                            to={`/leads/${leadId}`}
+                            to={`/app/leads/${leadId}`}
                             className="text-indigo-700 hover:underline"
                           >
                             {getRelationLabel(task.leadId, leadId)}
@@ -444,7 +444,7 @@ export function TasksListPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <Link
-                          to={`/tasks/${task.id}`}
+                          to={`/app/tasks/${task.id}`}
                           className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
                         >
                           View

@@ -388,7 +388,7 @@ function MarketingAnalyticsView({ data }) {
                   <tr key={campaign.id} className="hover:bg-slate-50/80">
                     <td className="px-4 py-3.5 font-medium text-slate-900">
                       <Link
-                        to={`/campaigns/${campaign.id}`}
+                        to={`/app/campaigns/${campaign.id}`}
                         className="text-indigo-700 hover:underline"
                       >
                         {campaign.name}

@@ -43,3 +43,10 @@ export async function restoreCompany(id) {
   const payload = await apiClient.post(`/companies/${id}/restore`, {});
   return payload.data.company;
 }
+
+export async function assignCompanyOwner(id, ownerId) {
+  const payload = await apiClient.patch(`/companies/${id}/owner`, {
+    ownerId: ownerId || null,
+  });
+  return payload.data.company;
+}

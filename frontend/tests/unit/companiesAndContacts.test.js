@@ -110,8 +110,8 @@ describe('Frontend TASK-002 Companies & Contacts unit tests', () => {
     expect(formatInrAmount('1500000.50')).toContain('15,00,000.50');
   });
 
-  it('validates and builds Contact create/edit payloads without companyId or visitorId on edit and exposes no delete API', () => {
-    expect(contactsApi.deleteContact).toBeUndefined();
+  it('validates and builds Contact create/edit payloads without companyId or visitorId on edit and exposes delete API', () => {
+    expect(typeof contactsApi.deleteContact).toBe('function');
     expect(normalizeContactPhone('+91 98765-43210')).toBe('+919876543210');
     expect(normalizeContactPhone('bad-phone')).toBeNull();
 
@@ -169,12 +169,12 @@ describe('Frontend TASK-002 Companies & Contacts unit tests', () => {
 
   it('marks Companies and Contacts implemented while leaving other milestone placeholders unchanged', () => {
     const adminNav = getNavItemsForRole(ROLES.ADMIN);
-    expect(adminNav.find((i) => i.to === '/companies')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/contacts')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/leads')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/campaigns')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/tasks')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/analytics')?.implemented).toBe(true);
-    expect(adminNav.find((i) => i.to === '/users')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/companies')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/contacts')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/leads')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/campaigns')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/tasks')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/analytics')?.implemented).toBe(true);
+    expect(adminNav.find((i) => i.to === '/app/users')?.implemented).toBe(true);
   });
 });

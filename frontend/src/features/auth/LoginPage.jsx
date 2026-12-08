@@ -7,7 +7,7 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTarget = location.state?.from?.pathname || '/';
+  const redirectTarget = location.state?.from?.pathname || '/app/dashboard';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -9,7 +9,6 @@ import { getUserRoom, parseCookieHeader } from '../../src/sockets/index.js';
 import { AUTH_COOKIE_NAME } from '../../src/utils/authCookie.js';
 
 const CRM_ORIGIN = 'http://localhost:5173';
-const DEMO_ORIGIN = 'http://localhost:5500';
 const JWT_SECRET = 'socket-integration-test-jwt-secret-1234';
 
 function splitEnginePackets(payloadText) {
@@ -124,7 +123,6 @@ describe('TASK-015 Socket.IO authentication, room isolation, and disconnect inte
         JWT_SECRET,
         JWT_EXPIRES_IN: '1h',
         CRM_ORIGIN,
-        DEMO_ORIGIN,
         TRUST_PROXY: '0',
       },
     });

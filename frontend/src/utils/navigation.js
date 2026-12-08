@@ -7,49 +7,55 @@ export const ROLES = Object.freeze({
 
 const NAV_ITEMS = [
   {
-    to: '/',
+    to: '/app/dashboard',
     label: 'Dashboard',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
     implemented: true,
   },
   {
-    to: '/companies',
+    to: '/app/companies',
     label: 'Companies',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
     implemented: true,
   },
   {
-    to: '/contacts',
+    to: '/app/contacts',
     label: 'Contacts',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
     implemented: true,
   },
   {
-    to: '/leads',
+    to: '/app/leads',
     label: 'Leads',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP],
     implemented: true,
   },
   {
-    to: '/campaigns',
+    to: '/app/campaigns',
     label: 'Campaigns',
     roles: [ROLES.ADMIN, ROLES.MARKETING_MANAGER, ROLES.SALES_MANAGER, ROLES.SALES_REP],
     implemented: true,
   },
   {
-    to: '/tasks',
+    to: '/app/tasks',
     label: 'Tasks',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP],
     implemented: true,
   },
   {
-    to: '/analytics',
+    to: '/app/analytics',
     label: 'Analytics',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
     implemented: true,
   },
   {
-    to: '/users',
+    to: '/app/notifications',
+    label: 'Notifications',
+    roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
+    implemented: true,
+  },
+  {
+    to: '/app/users',
     label: 'User Approvals',
     roles: [ROLES.ADMIN],
     implemented: true,

@@ -14,7 +14,6 @@ function buildTestApp(overrides = {}) {
     MONGODB_URI: 'mongodb://127.0.0.1:27017/marketpulse_test',
     JWT_SECRET: 'test-jwt-secret-key-at-least-16-chars',
     CRM_ORIGIN: 'https://crm.example.com',
-    DEMO_ORIGIN: 'https://demo.example.com',
     TRUST_PROXY: overrides.trustProxy ?? '1',
   });
 
@@ -76,13 +75,13 @@ function buildTestApp(overrides = {}) {
 }
 
 const CRM_ORIGIN = 'https://crm.example.com';
-const DEMO_ORIGIN = 'https://demo.example.com';
+const UNRELATED_ORIGIN = 'https://other.example.com';
 const VALID_OBJECT_ID = '507f1f77bcf86cd799439011';
 
 describe('TASK-003 Express middleware pipeline integration', () => {
   it('sets helmet headers, disables x-powered-by, and omits wildcard CRM CORS', async () => {
     const app = buildTestApp();
-    const res = await request(app).get('/api/crm-probe').set('Origin', DEMO_ORIGIN);
+    const res = await request(app).get('/api/crm-probe').set('Origin', UNRELATED_ORIGIN);
 
     expect(res.status).toBe(200);
     expect(res.headers['x-powered-by']).toBeUndefined();
@@ -156,10 +155,10 @@ describe('TASK-003 Express middleware pipeline integration', () => {
 
     const preflightAllowed = await request(app)
       .options('/api/public/tracking/events')
-      .set('Origin', DEMO_ORIGIN)
+      .set('Origin', CRM_ORIGIN)
       .set('Access-Control-Request-Method', 'POST');
     expect(preflightAllowed.status).toBe(204);
-    expect(preflightAllowed.headers['access-control-allow-origin']).toBe(DEMO_ORIGIN);
+    expect(preflightAllowed.headers['access-control-allow-origin']).toBe(CRM_ORIGIN);
     expect(preflightAllowed.headers['access-control-allow-credentials']).toBeUndefined();
 
     const preflightDenied = await request(app)
@@ -171,11 +170,24 @@ describe('TASK-003 Express middleware pipeline integration', () => {
 
     const trackingPost = await request(app)
       .post('/api/public/tracking/events')
-      .set('Origin', DEMO_ORIGIN)
+      .set('Origin', CRM_ORIGIN)
       .send({ visitorId: 'vis-1' });
     expect(trackingPost.status).toBe(201);
-    expect(trackingPost.headers['access-control-allow-origin']).toBe(DEMO_ORIGIN);
+    expect(trackingPost.headers['access-control-allow-origin']).toBe(CRM_ORIGIN);
     expect(trackingPost.headers['access-control-allow-credentials']).toBeUndefined();
+
+    // Dot-segment or encoded path traversal under /api/public/tracking never bypasses CSRF guard
+    const traversalAttempt = await request(app)
+      .post(`/api/public/tracking/../crm-probe/${VALID_OBJECT_ID}`)
+      .send({ name: 'Bypass' });
+    expect(traversalAttempt.status).toBe(403);
+    expect(traversalAttempt.body.error.code).toBe('CSRF_ORIGIN_REJECTED');
+
+    const encodedTraversal = await request(app)
+      .post(`/api/public/tracking/events%2f..%2f..%2fcrm-probe/${VALID_OBJECT_ID}`)
+      .send({ name: 'Bypass' });
+    expect(encodedTraversal.status).toBe(403);
+    expect(encodedTraversal.body.error.code).toBe('CSRF_ORIGIN_REJECTED');
   });
 
   it('maps malformed JSON to 400, oversized body to 413, and validation/ObjectId/operator errors to 422', async () => {

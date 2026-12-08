@@ -1,11 +1,29 @@
+import path from 'node:path';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const PUBLIC_TRACKING_PATH_REGEX = /^\/api\/public\/tracking(?:\/|$)/;
+const EXACT_PUBLIC_TRACKING_REGEX = /^\/api\/public\/tracking\/(?:events|identify)\/?$/;
+
+function isPublicTrackingPath(rawUrl) {
+  const rawPath = String(rawUrl || '').split('?')[0];
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    return false;
+  }
+
+  if (rawPath.includes('..') || decodedPath.includes('..')) {
+    return false;
+  }
+
+  const normalized = path.posix.normalize(decodedPath);
+  return EXACT_PUBLIC_TRACKING_REGEX.test(normalized);
+}
 
 /**
  * Enforce configured `Origin` + `X-Requested-With: XMLHttpRequest` on all state-changing `/api` routes
- * except public demo tracking endpoints (`/api/public/tracking/*`) per api-contract.md §A2.
+ * except public visitor tracking endpoints (`/api/public/tracking/events|identify`) per api-contract.md §A2.
  */
 export function createCsrfMiddleware({ crmOrigin }) {
   const expectedOrigin = new URL(crmOrigin).origin;
@@ -15,8 +33,7 @@ export function createCsrfMiddleware({ crmOrigin }) {
       return next();
     }
 
-    const requestPath = (req.originalUrl || req.url || '').split('?')[0];
-    if (PUBLIC_TRACKING_PATH_REGEX.test(requestPath)) {
+    if (isPublicTrackingPath(req.originalUrl || req.url)) {
       return next();
     }
 

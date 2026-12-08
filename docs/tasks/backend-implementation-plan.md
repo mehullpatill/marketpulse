@@ -72,7 +72,6 @@ JWT_EXPIRES_IN=1h
 APP_TIMEZONE=Asia/Kolkata
 TRUST_PROXY=0
 CRM_ORIGIN=http://localhost:5173
-DEMO_ORIGIN=http://localhost:5500
 SEED_ADMIN_NAME=Platform Admin
 SEED_ADMIN_EMAIL=<admin-email-placeholder>
 SEED_ADMIN_PASSWORD=<admin-password-placeholder>
@@ -139,7 +138,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
   - `backend/src/app.js`
   - `backend/src/middleware/security.js` (`helmet`, JSON body size limits, `Content-Type`/`Accept` 415 enforcement, `TRUST_PROXY`)
   - `backend/src/middleware/csrf.js` (Origin + `X-Requested-With: XMLHttpRequest` check returning `403 CSRF_ORIGIN_REJECTED` for all state-changing `/api` routes except `/api/public/tracking/*`)
-  - `backend/src/middleware/cors.js` (exact-origin `DEMO_ORIGIN` CORS for `/api/public/tracking/*` only; no credentialed cross-origin CRM CORS)
+  - `backend/src/middleware/cors.js` (exact-origin `CRM_ORIGIN` CORS for `/api/public/tracking/*` only; no credentialed cross-origin CRM CORS)
   - `backend/src/middleware/rateLimit.js` (IP/visitorId limiters returning `429 RATE_LIMITED`)
   - `backend/src/middleware/validate.js` (Zod request/query/ObjectId validation returning `422 VALIDATION_ERROR`)
   - `backend/src/middleware/errorHandler.js` (central error envelope mapper; `400` malformed JSON; no stack traces in responses)
@@ -287,7 +286,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
   - Backfill matches exact `visitorId` only (never merges across different `visitorId`s sharing `sessionId`).
   - Apply the approved notification actor-suppression rule to any notifications triggered by tracking: never notify an actor about their own action; for `lead_assigned`, suppress delivery when the assignee is the actor. Public website-form submissions have no authenticated CRM actor, so this suppression does not remove their assignee notification.
 - **Testing requirements:** Concurrency race tests (parallel duplicate `eventType` hits award points once only; parallel `Idempotency-Key` retries insert one Activity), U-12 domain tie-break/Prospect tests, archived-company zero-score tests, and rate-limit tests (`60/min/IP`, `30/min/visitorId`).
-- **Security considerations:** B1, B3, and B4 are approved; implement their exact rules without reopening those decisions. Strict exact-origin CORS (`DEMO_ORIGIN`), no auth cookie, reject unknown/sensitive metadata keys.
+- **Security considerations:** B1, B3, and B4 are approved; implement their exact rules without reopening those decisions. Strict exact-origin CORS (`CRM_ORIGIN`), no auth cookie, reject unknown/sensitive metadata keys.
 
 ---
 

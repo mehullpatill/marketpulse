@@ -161,7 +161,7 @@ export function CampaignDetailPage() {
     setDeleteError('');
     try {
       await deleteCampaign(id);
-      navigate('/campaigns', { replace: true });
+      navigate('/app/campaigns', { replace: true });
     } catch (err) {
       setDeleteError(
         err?.message ||
@@ -184,7 +184,7 @@ export function CampaignDetailPage() {
     return (
       <div className="space-y-4">
         <Link
-          to="/campaigns"
+          to="/app/campaigns"
           className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-800"
         >
           &larr; Back to campaigns
@@ -206,7 +206,7 @@ export function CampaignDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
-            to="/campaigns"
+            to="/app/campaigns"
             className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-800"
           >
             &larr; Back to campaigns
@@ -514,7 +514,7 @@ export function CampaignDetailPage() {
                         <td className="px-6 py-3.5 font-medium text-slate-900">
                           {member.companyId && !member.isCompanyPurged ? (
                             <Link
-                              to={`/companies/${member.companyId}`}
+                              to={`/app/companies/${member.companyId}`}
                               className="text-indigo-700 hover:underline"
                             >
                               {member.companyNameSnapshot}

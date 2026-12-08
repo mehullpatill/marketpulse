@@ -234,7 +234,7 @@ export function ContactsListPage() {
                     <tr key={contact.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-medium text-slate-900">
                         <Link
-                          to={`/contacts/${contact.id}`}
+                          to={`/app/contacts/${contact.id}`}
                           className="text-indigo-700 hover:underline"
                         >
                           {formatContactName(contact)}
@@ -245,7 +245,7 @@ export function ContactsListPage() {
                       <td className="px-4 py-3 text-slate-700">{contact.jobTitle || '—'}</td>
                       <td className="px-4 py-3">
                         <Link
-                          to={`/companies/${contact.companyId}`}
+                          to={`/app/companies/${contact.companyId}`}
                           className="text-indigo-600 hover:underline"
                         >
                           {companyLabel}

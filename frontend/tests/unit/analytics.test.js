@@ -40,7 +40,7 @@ describe('analytics role visibility and navigation', () => {
       ROLES.MARKETING_MANAGER,
     ]) {
       const nav = getNavItemsForRole(role);
-      expect(nav.find((item) => item.to === '/analytics')?.implemented).toBe(
+      expect(nav.find((item) => item.to === '/app/analytics')?.implemented).toBe(
         true
       );
     }

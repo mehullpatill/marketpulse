@@ -14,7 +14,7 @@
 | Additional collections | None proposed | **Recommendation** — the requirements can be met without separate Visitors, ReminderLogs, or IntentScore collections. |
 | Timestamps | Every collection has `createdAt` and `updatedAt` BSON Dates | **Recommendation** — consistent auditability; requirements request timestamps on every collection in this schema task. |
 | User-manager relationship | `Users.managerId` points from each Sales Representative to exactly one relevant Sales Manager | **Approved** — one manager per rep is confirmed for team dashboards and relevant-manager notifications. |
-| Visitor identity | `Contacts.visitorId` stores the stable identifier collected by the demo-website form; Activities also stores the visitorId observed for each event | **Recommendation** — no separate visitor collection is needed for the stated demo simulation. A contact may have no visitorId until identified. |
+| Visitor identity | `Contacts.visitorId` stores the stable identifier collected by the public MarketPulse enquiry form; Activities also stores the visitorId observed for each event | **Recommendation** — no separate visitor collection is needed for the stated visitor tracking flow. A contact may have no visitorId until identified. |
 | Intent score | Company stores a backend-maintained score and per-event-type breakdown; tier is derived from score | **Recommendation** — makes company lists/dashboards efficient while retaining an auditable breakdown. Activities are the event evidence. |
 | Event uniqueness | Every Activity is inserted; `idempotencyKey` makes ingestion retries safe; an atomic conditional Company update awards each event type once per company | **Recommendation** — separates event history from score-once enforcement without a second unique score key. |
 | Repeat visits | Each repeat visit is stored as an Activity and increments only the Company display counter; it contributes zero score points | **Verified** for zero points/display-only; **Recommendation** for the storage mechanism. |
@@ -177,7 +177,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 
 ### 2.5 Activities
 
-**Purpose:** Demo-website visitor events, event display/history, and auditable intent-scoring inputs.
+**Purpose:** Public MarketPulse visitor events, event display/history, and auditable intent-scoring inputs.
 
 **U-05 status: Approved.** Activity fields and schema decisions are approved. The event-specific metadata key allowlist is deferred to the API contract.
 

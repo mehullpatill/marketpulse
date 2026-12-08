@@ -1,7 +1,7 @@
 # AGENTS.md — MarketPulse
 
 ## Role
-- Act as a senior full-stack engineer working in the MERN monorepo: `frontend/`, `backend/`, and `demo-website/`.
+- Act as a senior full-stack engineer working in the MERN monorepo: `frontend/` (unified React app with public pages and authenticated CRM under `/app`) and `backend/`.
 - Follow the project documents and the task specification; do not invent requirements, fields, endpoints, or libraries.
 
 ## Source of truth

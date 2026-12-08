@@ -164,7 +164,7 @@ export function LeadDetailPage() {
         <p className="text-sm text-rose-700">{errorMessage || 'Lead not found.'}</p>
         <button
           type="button"
-          onClick={() => navigate('/leads')}
+          onClick={() => navigate('/app/leads')}
           className="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Back to leads
@@ -182,7 +182,7 @@ export function LeadDetailPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to="/leads" className="text-xs font-medium text-indigo-600 hover:underline">
+          <Link to="/app/leads" className="text-xs font-medium text-indigo-600 hover:underline">
             ← Back to leads
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -211,7 +211,7 @@ export function LeadDetailPage() {
               <dt className="text-xs font-medium text-slate-500">Company</dt>
               <dd className="mt-0.5">
                 <Link
-                  to={`/companies/${lead.companyId}`}
+                  to={`/app/companies/${lead.companyId}`}
                   className="font-medium text-indigo-600 hover:underline"
                 >
                   {companyName}
@@ -223,7 +223,7 @@ export function LeadDetailPage() {
               <dd className="mt-0.5">
                 {lead.contactId ? (
                   <Link
-                    to={`/contacts/${lead.contactId}`}
+                    to={`/app/contacts/${lead.contactId}`}
                     className="font-medium text-indigo-600 hover:underline"
                   >
                     {contactName || lead.contactId}

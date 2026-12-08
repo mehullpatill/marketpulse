@@ -26,7 +26,7 @@ describe('user approvals role visibility and navigation', () => {
     expect(canAccessUserApprovals(ROLES.MARKETING_MANAGER)).toBe(false);
 
     const adminNav = getNavItemsForRole(ROLES.ADMIN);
-    expect(adminNav.find((item) => item.to === '/users')?.implemented).toBe(true);
+    expect(adminNav.find((item) => item.to === '/app/users')?.implemented).toBe(true);
 
     for (const nonAdmin of [
       ROLES.SALES_MANAGER,
@@ -34,7 +34,7 @@ describe('user approvals role visibility and navigation', () => {
       ROLES.MARKETING_MANAGER,
     ]) {
       const nav = getNavItemsForRole(nonAdmin);
-      expect(nav.some((item) => item.to === '/users')).toBe(false);
+      expect(nav.some((item) => item.to === '/app/users')).toBe(false);
     }
   });
 

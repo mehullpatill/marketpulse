@@ -5,21 +5,22 @@
 **Project:** MarketPulse is a MERN-based B2B sales and marketing intelligence platform.
 **Purpose:** Shared company, contact, lead, intent, campaign, task, notification, and role-scoped analytics workspace.
 
-**Tech stack:** MongoDB Atlas + Mongoose, Express/Node.js, React, Tailwind CSS, Axios, Recharts, Socket.IO; demo website uses plain HTML and vanilla JavaScript.
+**Tech stack:** MongoDB Atlas + Mongoose, Express/Node.js, React, Tailwind CSS, Axios, Recharts, Socket.IO (single unified React frontend serving public pages and `/app` CRM routes).
 
 ## 2. Document state
 
 | Document | Version / state | Approval |
 |---|---|---|
-| requirements-v1.0.md | v1.0 + Addenda 1 and 2 · 7 Dec 2026 | Approved |
+| requirements-v1.0.md | v1.0 + Addenda 1 and 2 + Single-Application Architecture Change · 9 Dec 2026 | Approved |
 | database-schema.md | v1.2 · 8 Dec 2026 | Approved; includes B5 Contact Activity cleanup only; no Lead deletion/Task cleanup rule |
-| architecture.md | Architecture baseline · 7 Dec 2026 | Approved |
-| open-unknowns.md | Updated for Addendum 2 · 7 Dec 2026 | Closed register; no open tracked unknowns |
+| architecture.md | Architecture baseline · 9 Dec 2026 (Single MarketPulse Application update) | Approved |
+| open-unknowns.md | Updated for Addendum 2 and Single-Application Architecture Change · 9 Dec 2026 | Closed register; no open tracked unknowns |
 | auth-matrix.md | v1.4 · 8 Dec 2026 | Approved; includes task-assignee eligibility clarification |
-| api-contract.md | v1.7 · 9 Dec 2026 | Approved; includes TASK-014 analytics rules and TASK-006 role-change managerId clarification |
+| api-contract.md | v1.8 · 9 Dec 2026 | Approved; includes TASK-014 analytics rules, TASK-006 role-change managerId clarification, and Single-Application CRM_ORIGIN update |
 | tasks/backend-implementation-plan.md | Planning baseline · 7 Dec 2026 | Draft plan |
 | project-status.md | Current status record | Updated 9 Dec 2026 |
 | review-log.md | Evidence trail · 9 Dec 2026 | Backend TASK-006–019 and Frontend TASK-001–005, Analytics and User Approvals review evidence |
+| deployment-render.md | Render single-origin deployment guide · 9 Dec 2026 | Phase 1 Render deployment preparation guide |
 
 ## 3. Key decisions in force
 
@@ -43,7 +44,11 @@
 - **TASK-004 — Accepted:** Campaigns list/detail/create/edit/delete, membership history and reporting UI with role-scoped visibility (metadata-only for Sales roles; full CRUD/report/members for Admin and Marketing Manager). Independent frontend run: 4 files / 21 tests passed; production build passed (150 modules); git diff --check clean. Strict calendar-date validation (including leap years) independently inspected and tested. Browser DOM interaction and live API smoke test not run in this session.
 - **TASK-005 — Accepted:** Tasks list/detail/create/edit/delete UI against approved API contract B7. Independent frontend run: 5 files / 30 tests passed; production build passed (155 modules); git diff --check clean. Live Playwright integration verification against backend TASK-012 passed using an isolated MongoMemoryReplSet; no Atlas or persistent data was touched. Admin assignees are Active Admin/Sales Manager/Sales Representative users only; Marketing Managers are excluded. Sales Manager assignment UI is limited to self-assignment (plus preserving existing assignee on edit) because no direct-report lookup endpoint exists. Assignee lookups are capped at 100 per eligible role.
 - **Analytics — Accepted:** Role-scoped Sales/Marketing analytics UI against approved B9. Stable role/tab dependencies prevent render-triggered refetches; Representative Performance is restricted to Admin/Sales Manager even if the payload contains that field. Independent frontend run: 6 files / 34 tests passed; Vite production build passed (158 modules; non-fatal >500 kB chunk warning); `git diff --check` clean. Antigravity-reported Playwright verification against the production preview covered all four roles, tab switching, request counts, date filtering and invalid-range rejection. Browser run was reviewed but not independently replayed.
-- **User Approvals — Accepted:** Admin-only `/users` page with server-side list/search/filter/pagination, Pending approval/rejection, and Active Sales Representative manager assignment using existing `/api/users` endpoints. Independent frontend run: 7 files / 39 tests passed; Vite production build passed (161 modules; non-fatal >500 kB chunk warning); `git diff --check` clean. Antigravity-reported Playwright verification covered non-Admin route restriction and approve/reject/manager-update payloads using intercepted API responses. Manager lookup is capped at 100 Active Sales Managers; browser run reviewed but not independently replayed. No live backend or Atlas verification.
+- **User Approvals — Accepted:** Admin-only `/app/users` (migrated from `/users`) page with server-side list/search/filter/pagination, Pending approval/rejection, and Active Sales Representative manager assignment using existing `/api/users` endpoints. Independent frontend run: 7 files / 39 tests passed; Vite production build passed (161 modules; non-fatal >500 kB chunk warning); `git diff --check` clean. Antigravity-reported Playwright verification covered non-Admin route restriction and approve/reject/manager-update payloads using intercepted API responses. Manager lookup is capped at 100 Active Sales Managers; browser run reviewed but not independently replayed. No live backend or Atlas verification.
+- **Unified Public Website, Visitor Tracking & Origin Migration — Implemented (review fixes complete):** Public MarketPulse routes (`/`, `/product`, `/pricing`, `/brochure`, `/contact`) added inside the unified React `frontend/` with `PublicLayout`, storage-resilient `trackingClient.js` (`credentials: 'omit'`, `localStorage` `visitorId` with in-memory fallback, `sessionStorage` `sessionId`, backend-confirmed once-per-session `repeat_visit` with concurrent StrictMode coalescing and failure retry, allowlisted metadata, `Idempotency-Key` retry support), and `/contact` enquiry form (`POST /api/public/tracking/identify`). Authenticated CRM routes migrated under `/app/*`. Obsolete `DEMO_ORIGIN` removed across backend config, middleware, `.env.example`, and tests in favor of `CRM_ORIGIN`.
+- **Batch 1 Completion (Notifications UI, Activities Read API & Timeline, Role-Scoped Dashboard) — Implemented:** Added backend `GET /api/activities` (`activityValidators.js`, `activityService.js`, `activityController.js`, `activityRoutes.js` + `activities.test.js` enforcing §B4 scopes and Marketing Manager `403`), integrated Visitor Activity Timeline into `CompanyDetailPage.jsx`, added `notificationsApi.js` + real-time Socket.IO listeners (`socketClient.js`, `NotificationsContext.jsx`, `NotificationsPage.jsx`, `/app/notifications` unread badge in `AppLayout.jsx`), and upgraded `DashboardPage.jsx` to a role-scoped CRM overview.
+- **Batch 2 Completion (CRM User Admin, Self Settings, Contact Deletion & Company Owner Assignment) — Implemented:** Added Admin Role Change / Disable / Delete-with-replacement modals to `UserApprovalsPage.jsx` (`PATCH /api/users/:id/role`, `PATCH /api/users/:id/status`, `DELETE /api/users/:id`); added Account Settings modal (`AccountSettingsModal.jsx` triggered from `AppLayout.jsx`) for `PATCH /api/users/me` and `PATCH /api/auth/password`; added Admin/Sales Manager Contact deletion with same-company Lead replacement selector (`DELETE /api/contacts/:id`) in `ContactDetailPage.jsx`; and added Admin/Sales Manager Company owner assignment (`PATCH /api/companies/:id/owner`) in `CompanyDetailPage.jsx`. Note: backend `disableUserBodySchema` supports `status: 'Disabled'` only (`api-contract.md` §A3.12).
+- **Batch 3 Completion (Production Single-Origin Serving & Documentation) — Implemented:** Added production-only Express static serving of `frontend/dist` and React Router SPA fallback (`backend/src/app.js`), preserving `/api/*` JSON 404 responses, Socket.IO, and dotfile/asset exclusions; adjusted Helmet CSP `upgrade-insecure-requests`/HSTS in `backend/src/middleware/security.js` cleanly by `CRM_ORIGIN` scheme so strict HTTPS defaults remain enforced on `https://` while local plain-HTTP `NODE_ENV=production` verification works seamlessly; added `production-serving.test.js`; and rewrote `README.md` with accurate setup, environment, test, and production startup instructions. Backend suite: **31 files / 137 tests passed**; frontend suite: **10 files / 55 tests passed**; Vite build passed; live `NODE_ENV=production node src/server.js` + headless Chrome verified `/`, `/product`, `/contact` tracking (`intentScore: 45`), `/login`, `/app/dashboard` refresh, auth cookies, and `ws://localhost:5000/socket.io`.
 
 **Backend**
 - **TASK-001 — Partly reviewed:** workspace, approved dependency set, safe env example, ignore rules and test harness are present. The initially missing `src/jobs/` scaffold was subsequently added by TASK-016.
@@ -65,30 +70,43 @@
 - **TASK-019 — Accepted:** Admin/Sales Manager-only Contact deletion in active in-scope companies; same-company Lead reassignment when required; Activity contact references cleared; all writes and Contact deletion share a MongoDB transaction. Independent full backend suite: **27 files / 126 tests passed**, Node v22.23.3; `git diff --check` clean. Integration tests cover role/scope, invalid replacement, reassignment, cleanup and rollback. No Atlas verification. Local commit `758ed9c`; not pushed.
 - **TASK-018 — Accepted:** Backend integration/hardening audit and non-destructive index creation/verification script. Independent full backend suite: **28 files / 128 tests passed**, Node v22.23.3; `git diff --check` clean. Verified model index creation on isolated MongoMemoryReplSet, preservation of unrelated indexes, critical partial unique indexes, environment placeholder hygiene and absence of `@google/genai`. No persistent/Atlas database touched. No live Atlas verification. Local commit `e7fbded`; not pushed.
 
-**Test evidence:** Latest independent backend suite after TASK-006 and all accepted backend tasks: **29 files / 134 tests passed**, Node v22.23.3, exit code 0. Latest independent frontend suite after User Approvals: **7 files / 39 tests passed** and Vite production build passed (161 modules; non-fatal >500 kB chunk warning). User Approvals browser verification was reported by Antigravity and reviewed; it used intercepted API responses and was not independently replayed. Passing tests cover implemented code only.
+- **Final Release Audit — Complete (Verdict: READY WITH CAVEATS):** Audited backend (`backend/src/*`, `tests/*`), frontend (`frontend/src/*`, `tests/*`), environment configs, build, and docs against approved specs. Fixed **P1 security defect** in `backend/src/middleware/csrf.js` where unnormalized prefix matching on `/api/public/tracking` could allow dot-segment/encoded path-traversal CSRF exemption (now rejects `..`, normalizes segments, and exempts only exact `/api/public/tracking/events|identify`, verified by `middleware.test.js` regression assertions). Fixed **P2 efficiency defect** in `DashboardPage.jsx` skipping unused Marketing analytics fetches for `Sales Manager`. Confirmed **0 remaining P0/P1 launch blockers**.
+- **Render Deployment Preparation (Phase 1) — Complete:** Verified Git branch (`main`), `package.json` scripts, `frontend/dist` production Express static serving, full env inventory (`TRUST_PROXY=1`, `CRM_ORIGIN=https://...`, `APP_TIMEZONE=Asia/Kolkata`), single-instance scheduler requirement (Render Starter+ with instance count `1`, avoiding sleeping Free tier and multi-instance scaling), Socket.IO proxy headers, and MongoDB Atlas setup (`syncIndexes.js`, `seedAdmin.js`); created `docs/deployment-render.md`.
+
+**Requirements-to-Implementation Summary (Core Scope):**
+- **Implemented end-to-end:** Auth/cookie session/CSRF/CORS/rate-limits (§1.1); User approval/reject/manager/role-change/disable/delete + self profile/password (§1.1, U-01, U-02); Companies CRUD/archive/restore/owner + intent scoring max 80 (§1.2, §1.6, U-03); Contacts CRUD + transactional deletion/reassignment (§1.3); Leads CRUD/assign/notes/reopen + campaign attribution (§1.4); Public pages (`/`, `/product`, `/pricing`, `/brochure`, `/contact`), visitor tracking, U-12 company association & backfill, and authenticated `GET /api/activities` timeline (§1.5, B4, B5); Campaigns + dynamic audiences + reporting (§1.7, U-04); Tasks CRUD + `APP_TIMEZONE` Overdue + 09:00 reminder scheduler/catch-up (§1.8, U-07–09); Recipient-isolated Notifications + Socket.IO real-time inbox (§1.9); Role-scoped Dashboard & Sales/Marketing Analytics + Decimal128 currency arithmetic (§1.10, U-10); Single-origin production Express static serving + SPA fallback (`U-13`).
+- **Explicitly deferred / optional:** Backend `TASK-017` (30-day permanent company purge job) and `U-11` (`@google/genai` AI account summary).
+
+**Test evidence:** Latest backend suite: **31 files / 137 tests passed**, Node v22.23.3, exit code 0. Latest frontend suite: **10 files / 55 tests passed** and Vite production build passed (174 modules, `dist/assets/index-lEI_yxsd.js` 617.73 kB with non-fatal >500 kB chunk warning). Live single-origin `NODE_ENV=production node src/server.js` + Playwright Chromium verification passed for `/`, `/product` reload, `/contact` public tracking, `/login` reload, `/app/dashboard` reload with auth cookie, unknown `/api/*` 404 JSON, and Socket.IO WebSocket connection. Passing tests cover implemented code only.
 
 ## 5. Current implementation state
 
-Backend code exists for TASK-001–019 except optional TASK-017. Backend TASK-006–016 and TASK-018–019 are implemented and accepted; TASK-011 is pushed while other recent task changes remain uncommitted. Frontend TASK-001–005, Analytics and User Approvals are accepted. Demo website remains pending. Frontend TASK-005 and backend TASK-012 passed live Playwright integration verification against `/api/tasks`.
+All core backend and frontend modules for single-application deployment are implemented, integrated, built cleanly into `frontend/dist`, and verified via automated unit/integration suites and isolated production-mode Express browser tests. Render deployment preparation (Phase 1) is complete (`docs/deployment-render.md`).
 
 ## 6. Pending work
 
-- Proceed to the demo website milestone. Keep optional Backend TASK-017 company purge deferred unless all core milestones and TASK-018 are complete.
+- Commit and push local commits + working tree to the remote branch (`origin/main`) connected to Render.
+- Manually provision MongoDB Atlas Network Access + Render Web Service (1 always-on instance, Starter+) per `docs/deployment-render.md`, configure secrets/env vars (`NODE_ENV=production`, `CRM_ORIGIN=https://...`, `TRUST_PROXY=1`, `APP_TIMEZONE=Asia/Kolkata`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=1h`), run `syncIndexes.js` + `seedAdmin.js`, and execute HTTPS smoke tests.
+- Explicitly optional/deferred outside launch scope: Backend `TASK-017` (30-day permanent company purge job) and deferred AI account summary (`U-11`).
 
-## 7. Review findings and risks
+## 7. Review findings, blockers, and non-blocking caveats
 
-- **No open TASK-015 Origin issue:** missing-Origin polling is restricted to same-origin browser metadata; WebSocket handshakes still require an exact configured Origin.
-- **Medium:** TASK-004 permits JWT_EXPIRES_IN overrides, while the approved contract fixes sliding JWT expiry at one hour.
-- **Resolved:** Backend `src/jobs/` now exists with TASK-016 reminder and audience-reconciliation jobs.
-- **TASK-018 limitation:** index creation was tested only against MongoMemoryReplSet; no Atlas or persistent database was touched.
-- **Resolved — Frontend Analytics:** `availableTabs` is memoized by role and the fetch callback depends on stable primitive state; Representative Performance now has an explicit Admin/Sales Manager guard. Playwright verification was reported against the production preview for all four roles, tab switching, request counts and date validation; assistant reviewed the report but did not independently replay the browser run.
-- **Supervisor approvals recorded:** A1–A4, B1–B7, notification actor suppression, task-assignee eligibility clarification, and TASK-014 analytics formulas/currency rules are recorded in api-contract.md v1.7 and auth-matrix.md v1.4; schema decisions are recorded in database-schema.md v1.2.
-- **Dependency review:** backend/package.json dependencies are listed as Approved in architecture.md §10; no new dependency was added for TASK-007–TASK-019.
-- Accepted Backend TASK-006, TASK-012, TASK-014–016, TASK-018–019 and Frontend TASK-004–005, Analytics and User Approvals are committed locally in task-scoped commits but remain ahead of `origin/main`; the most recent push attempt was rejected with GitHub HTTP 403. Working tree is clean.
+- **Launch Verdict:** **READY WITH CAVEATS** (0 remaining P0/P1 blockers; verified core flows ready for production provisioning subject to the non-blocking operational caveats below).
+- **Resolved in Final Audit:**
+  - **P1 Fixed:** `csrf.js` tightened from prefix match to exact decoded/normalized `/api/public/tracking/events` & `/identify` matching without `..` traversal.
+  - **P2 Fixed:** `DashboardPage.jsx` avoids redundant `getMarketingAnalytics()` calls when caller is `Sales Manager`.
+- **Known Non-Blocking Caveats:**
+  - **Atlas / TLS live verification not executed in this workspace:** All integration and Playwright production tests ran against isolated `MongoMemoryReplSet` and local HTTP (`http://localhost:5000`); production HTTPS cookie `Secure` flag, `upgrade-insecure-requests` CSP header, `TRUST_PROXY` behind the real reverse proxy, and Atlas free-tier MQL pipeline execution must be smoke-checked at deployment.
+  - **`JWT_EXPIRES_IN` remains configurable (`env.js`):** Defaults to `1h`; operations must keep it set to `1h` to match `api-contract.md` §A2.
+  - **User re-enablement not in v1 contract:** `PATCH /api/users/:id/status` permits `status: 'Disabled'` only (`api-contract.md` §A3.12).
+  - **Dropdown pagination ceiling (`pageSize: 100`):** Frontend user/company/contact/campaign selector lookups fetch up to 100 items.
+  - **Historical deleted-user actor rendering:** `Lead.notes[].authorName` renders `'Deleted user'` when an author is deleted; `archivedBy`, `approvedBy`, `Tasks.createdBy`, `Leads.createdBy`, and `Campaigns.createdBy` preserve raw ObjectIds in DTOs.
+  - **Vite bundle size notice:** Single-chunk frontend JS bundle (~618 kB) triggers Vite's default 500 kB advisory warning (non-blocking).
+- **Uncommitted working tree:** Unified Public Website & Visitor Tracking (`CRM_ORIGIN`, `/app/*` CRM routes), Batch 1, Batch 2, Batch 3, Final Audit, and Render Phase 1 preparation (`docs/deployment-render.md`) exist in the local working tree without commits (`git diff --check` clean). Also note `origin/main` push permission must be confirmed before Render can pull the latest code.
 
 ## 8. Next action
 
-Proceed with the demo website milestone after inspecting its requirements and implementation plan. Keep optional Backend TASK-017 deferred.
+Review and commit/push the prepared repository to `origin/main`, then proceed with Phase 2 manual setup on MongoDB Atlas and Render using `docs/deployment-render.md`.
 
 ## 9. Update rule
 

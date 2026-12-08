@@ -260,8 +260,8 @@ export function CompaniesListPage() {
                       <Link
                         to={
                           archivedOnly
-                            ? `/companies/${company.id}?includeArchived=true`
-                            : `/companies/${company.id}`
+                            ? `/app/companies/${company.id}?includeArchived=true`
+                            : `/app/companies/${company.id}`
                         }
                         className="text-indigo-700 hover:underline"
                       >
