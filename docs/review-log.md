@@ -78,7 +78,7 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - Do not convert a task's current full-suite pass into a historical per-task test count.
 - Do not infer exact historical file inventories where the surviving report/status does not enumerate them.
 - Future entries must include actual command output, Node version, exact test files/counts, exact created/modified files, review findings, approved deviations/decisions, and known limitations.
-- No commit or push is recorded for the tasks above.
+- No commit or push is recorded for the backend tasks listed above. Frontend TASK-001 and TASK-002 commit details are recorded in their respective entries and project-status.md.
 
 
 ## TASK-010 — Public tracking and intent scoring
@@ -89,3 +89,18 @@ Backfilled 8 December 2026 from the current project status, approved documents, 
 - **Deviations / decisions:** Campaign attribution, campaign-based open-lead deduplication, enquiry counting and campaign target claims explicitly deferred to TASK-011. No new dependencies. No implementation deviation found in reviewed scope.
 - **Approval:** Existing approved requirements and B1–B4; independently reviewed and accepted 8 Dec 2026. No separate new product decision.
 - **Known limitations:** TASK-010 does not implement campaign behavior; no TASK-010-specific unresolved limitation identified. Commit pending.
+
+
+## Frontend TASK-001 — Application foundation and authentication
+- **Date / commit:** 8 Dec 2026; included in the frontend milestone commit (hash recorded in `docs/project-status.md` after commit).
+- **Tests:** Independent run: 1 test file, 3 tests passed; production build passed (127 modules). Agent-reported live integration: register, pending login, active login, `/me`, Socket.IO connection and logout passed against Express/Socket.IO with MongoMemoryReplSet.
+- **Files:** Vite/React app scaffold, Tailwind setup, Axios API client, Auth Context, auth API, cookie-authenticated Socket.IO client, route guards, login/register/dashboard/placeholder pages, navigation/error utilities and unit test.
+- **Review:** API DTOs, auth routes, cookie name and Socket.IO cookie authentication inspected against backend. No JWT browser storage. Accepted.
+- **Known limitation:** Interactive browser DOM click-through not independently tested; no Atlas runtime verification.
+
+## Frontend TASK-002 — Companies and Contacts
+- **Date / commit:** 8 Dec 2026; included in the frontend milestone commit (hash recorded in `docs/project-status.md` after commit).
+- **Tests:** Independent run: 2 test files, 7 tests passed; production build passed (140 modules). `git diff --check` clean. Agent-reported live API checks through Vite proxy verified Admin write flows, Marketing Manager read-only behavior, archive/restore and archived-company contact hiding.
+- **Files:** Company/contact API clients, debounced-value hook, pagination and intent components, company/contact utilities, list/detail pages and create/edit modals, unit tests; route and navigation updates.
+- **Review:** Role gates and payloads checked against backend validators/services and approved authorization rules. Contact filter URL synchronization fix inspected; Back/Forward state restoration and query-parameter preservation are implemented. Accepted.
+- **Known limitations:** No independent browser click-through or browser-history test; contacts company dropdown fetches only the first 100 active accessible companies; company owner UI assignment omitted because there is no eligible-user lookup endpoint; Contact DELETE omitted because no backend endpoint exists.

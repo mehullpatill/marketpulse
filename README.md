@@ -37,7 +37,7 @@ Sales and marketing teams need a shared view of business accounts, contacts, sal
 - **Optional AI provider:** Gemini through a thin provider wrapper.
 
 ## Repository layout
-Repository structure (backend implementation has started; frontend and demo website remain planned):
+Repository structure (frontend foundation and core company/contact screens are implemented; demo website remains planned):
 ```text
 marketpulse/
 ├── frontend/
@@ -54,7 +54,7 @@ marketpulse/
 - [Architecture](docs/architecture.md) — approved application structure, security, dependencies, scheduling, testing, dashboard scope, and deployment topology.
 - [Open Unknowns](docs/open-unknowns.md) — decision register; all tracked unknowns U-01 through U-13 are closed and no open requirements or architecture unknowns remain.
 - [Project Status](docs/project-status.md) — current document state, key decisions, completed/pending work, risks, and next action.
-- [Authorization Matrix](docs/auth-matrix.md) — Draft v1.1 (unapproved draft); role, scope, and account-status authorization rules (unconfirmed permissions require verification against the frozen requirements).
+- [Authorization Matrix](docs/auth-matrix.md) — Approved v1.3; role, scope, and account-status authorization rules.
 - [API Contract](docs/api-contract.md) — Draft v1.1, Parts A & B (unapproved draft); API conventions, authentication, user management, CRM resources, public tracking, analytics, notifications, and Socket.IO.
 
 ## Development workflow
@@ -73,7 +73,7 @@ Setup instructions are pending while backend and frontend implementation are com
 Setup instructions are pending while backend and frontend implementation are completed.
 
 ## API overview
-Backend implementation is in progress. Authentication, user-management, notification, and Socket.IO code is present; resource APIs for companies, contacts, leads, activities, campaigns, tasks, and analytics remain to be implemented. See [docs/project-status.md](docs/project-status.md) for the reviewed task state.
+Backend implementation is in progress. Authentication, user management, companies, contacts, leads, public tracking, campaigns, notifications, and Socket.IO APIs are present; tasks, activities read/reporting, and analytics remain in progress. Frontend foundation/auth and Companies/Contacts screens are implemented; Leads and remaining screens are pending. See [docs/project-status.md](docs/project-status.md) for the reviewed task state.
 
 ## Current status
 See [docs/project-status.md](docs/project-status.md) for the current project status.
