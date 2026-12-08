@@ -91,7 +91,8 @@ describe('TASK-009 Lead model and validators unit tests', () => {
     }
 
     expect(updateLeadBodySchema.safeParse({}).success).toBe(false);
-    expect(listLeadsQuerySchema.safeParse({ campaignId: validId }).success).toBe(false);
+    expect(listLeadsQuerySchema.safeParse({ campaignId: validId }).success).toBe(true);
+    expect(listLeadsQuerySchema.safeParse({ campaignId: 'bad-id' }).success).toBe(false);
     expect(
       listLeadsQuerySchema.safeParse({ unassigned: 'true', assignedTo: validId }).success
     ).toBe(false);

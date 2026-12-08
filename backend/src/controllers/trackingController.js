@@ -25,6 +25,7 @@ export function createTrackingController() {
           idempotencyKey: req.idempotencyKey,
           body: req.validated.body,
           socketService: req.app?.locals?.socketService,
+          timeZone: req.app?.locals?.appTimeZone,
         });
         return sendSuccess(res, {
           statusCode: result.statusCode,

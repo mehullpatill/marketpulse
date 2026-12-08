@@ -114,6 +114,11 @@ const leadSchema = new mongoose.Schema(
         message: 'Invalid lead source.',
       },
     },
+    campaignId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Campaign',
+      default: null,
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -134,10 +139,11 @@ const leadSchema = new mongoose.Schema(
   }
 );
 
-// Indexes matching database-schema.md §2.4 (campaignId index deferred to TASK-011)
+// Indexes matching database-schema.md §2.4
 leadSchema.index({ companyId: 1, status: 1, updatedAt: -1 });
 leadSchema.index({ assignedTo: 1, status: 1, updatedAt: -1 });
 leadSchema.index({ contactId: 1 });
+leadSchema.index({ campaignId: 1, status: 1 });
 leadSchema.index({ companyId: 1, createdAt: -1 });
 
 export const Lead = mongoose.models.Lead || mongoose.model('Lead', leadSchema);

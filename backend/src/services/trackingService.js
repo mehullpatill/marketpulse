@@ -6,6 +6,11 @@ import { Lead } from '../models/Lead.js';
 import { User } from '../models/User.js';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
 import { withTransaction } from '../utils/transaction.js';
+import { recomputeForCompany } from './campaignAudienceService.js';
+import {
+  evaluateAndClaimCampaignTarget,
+  resolveWebsiteFormCampaignForCompany,
+} from './campaignService.js';
 import {
   createNotification,
   createNotificationsForRecipients,
@@ -138,6 +143,11 @@ export async function trackPublicEvent({ idempotencyKey, body, socketService }) 
         if (scoreResult.scoreApplied) {
           activitySet.scorePoints = scoreResult.scorePoints;
           activitySet.scoreApplied = true;
+          await recomputeForCompany({
+            company: scoreResult.updatedCompany,
+            now: new Date(),
+            session,
+          });
         }
 
         if (scoreResult.crossedHighIntent) {
@@ -196,7 +206,12 @@ export async function trackPublicEvent({ idempotencyKey, body, socketService }) 
 /**
  * `POST /api/public/tracking/identify`
  */
-export async function identifyVisitor({ idempotencyKey, body, socketService }) {
+export async function identifyVisitor({
+  idempotencyKey,
+  body,
+  socketService,
+  timeZone,
+}) {
   const requestHash = computeTrackingRequestHash('identify', body);
 
   const replay = await resolveIdempotentReplay(idempotencyKey, requestHash);
@@ -266,6 +281,7 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
         .session(session)
         .lean();
       let company = null;
+      let createdNewProspect = false;
 
       if (contact) {
         company = await Company.findOne({
@@ -299,6 +315,7 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
             { session }
           );
           company = createdProspect;
+          createdNewProspect = true;
         }
 
         const [createdContact] = await Contact.create(
@@ -357,6 +374,8 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
       }
 
       let crossedHighIntent = false;
+      let scoreChanged = false;
+      let latestCompanySnapshot = company.toObject ? company.toObject() : company;
       const activitiesToScore = [...anonymousActivities, formActivity];
       for (const act of activitiesToScore) {
         if (act.scoreApplied) {
@@ -368,6 +387,8 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
           session,
         });
         if (scoreResult.scoreApplied) {
+          scoreChanged = true;
+          latestCompanySnapshot = scoreResult.updatedCompany;
           await Activity.updateOne(
             { _id: act._id },
             {
@@ -384,18 +405,56 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
         }
       }
 
-      const leadData = {
-        title: buildLeadTitle(company.name, body.metadata),
-        companyId: company._id,
-        contactId: contact._id,
-        source: 'website_form',
-        createdBy: null,
-      };
-      if (company.ownerId) {
-        leadData.assignedTo = company.ownerId;
+      const now = new Date();
+      if (createdNewProspect || scoreChanged) {
+        await recomputeForCompany({
+          company: latestCompanySnapshot,
+          now,
+          session,
+        });
       }
 
-      const [createdLead] = await Lead.create([leadData], { session });
+      const matchedCampaign = await resolveWebsiteFormCampaignForCompany({
+        companyId: company._id,
+        submissionDate: formActivity.occurredAt,
+        session,
+        timeZone,
+      });
+
+      let leadRecorded = true;
+      let createdLead = null;
+
+      if (matchedCampaign) {
+        const existingOpenLead = await Lead.findOne({
+          companyId: company._id,
+          campaignId: matchedCampaign._id,
+          status: { $nin: ['Converted', 'Lost'] },
+        })
+          .select('_id')
+          .session(session)
+          .lean();
+
+        if (existingOpenLead) {
+          leadRecorded = false;
+        }
+      }
+
+      if (leadRecorded) {
+        const leadData = {
+          title: buildLeadTitle(company.name, body.metadata),
+          companyId: company._id,
+          contactId: contact._id,
+          source: 'website_form',
+          campaignId: matchedCampaign ? matchedCampaign._id : null,
+          createdBy: null,
+        };
+        if (company.ownerId) {
+          leadData.assignedTo = company.ownerId;
+        }
+
+        const [insertedLead] = await Lead.create([leadData], { session });
+        createdLead = insertedLead;
+      }
 
       if (crossedHighIntent) {
         const highIntentRecipients = await resolveHighIntentRecipients(company, {
@@ -422,57 +481,69 @@ export async function identifyVisitor({ idempotencyKey, body, socketService }) {
         }
       }
 
-      if (company.ownerId) {
-        const assignedNotif = await createNotification(
-          {
-            recipientId: company.ownerId,
-            type: 'lead_assigned',
-            title: 'New website lead assigned',
-            message: `Website enquiry lead "${createdLead.title}" was assigned to you.`,
-            entityType: 'Lead',
-            entityId: createdLead._id,
-          },
-          { session }
-        );
-        pendingNotifications.push({
-          recipientId: company.ownerId.toString(),
-          notification: assignedNotif,
-        });
-      } else {
-        const managersAndAdmins = await User.find({
-          status: 'Active',
-          role: { $in: ['Admin', 'Sales Manager'] },
-        })
-          .select('_id')
-          .session(session)
-          .lean();
-
-        if (managersAndAdmins.length > 0) {
-          const recipientIds = managersAndAdmins.map((u) => u._id.toString());
-          const ownerlessNotifs = await createNotificationsForRecipients(
-            recipientIds.map((recipientId) => ({
-              recipientId,
-              type: 'ownerless_website_lead',
-              title: 'Ownerless website lead',
-              message: `New unassigned website lead "${createdLead.title}" requires assignment.`,
+      if (createdLead) {
+        if (company.ownerId) {
+          const assignedNotif = await createNotification(
+            {
+              recipientId: company.ownerId,
+              type: 'lead_assigned',
+              title: 'New website lead assigned',
+              message: `Website enquiry lead "${createdLead.title}" was assigned to you.`,
               entityType: 'Lead',
               entityId: createdLead._id,
-            })),
+            },
             { session }
           );
-          for (let i = 0; i < ownerlessNotifs.length; i += 1) {
-            pendingNotifications.push({
-              recipientId: recipientIds[i],
-              notification: ownerlessNotifs[i],
-            });
+          pendingNotifications.push({
+            recipientId: company.ownerId.toString(),
+            notification: assignedNotif,
+          });
+        } else {
+          const managersAndAdmins = await User.find({
+            status: 'Active',
+            role: { $in: ['Admin', 'Sales Manager'] },
+          })
+            .select('_id')
+            .session(session)
+            .lean();
+
+          if (managersAndAdmins.length > 0) {
+            const recipientIds = managersAndAdmins.map((u) => u._id.toString());
+            const ownerlessNotifs = await createNotificationsForRecipients(
+              recipientIds.map((recipientId) => ({
+                recipientId,
+                type: 'ownerless_website_lead',
+                title: 'Ownerless website lead',
+                message: `New unassigned website lead "${createdLead.title}" requires assignment.`,
+                entityType: 'Lead',
+                entityId: createdLead._id,
+              })),
+              { session }
+            );
+            for (let i = 0; i < ownerlessNotifs.length; i += 1) {
+              pendingNotifications.push({
+                recipientId: recipientIds[i],
+                notification: ownerlessNotifs[i],
+              });
+            }
           }
+        }
+
+        if (matchedCampaign && matchedCampaign.targetMetric === 'enquiries') {
+          const targetNotifs = await evaluateAndClaimCampaignTarget({
+            campaignId: matchedCampaign._id,
+            now,
+            session,
+            timeZone,
+          });
+          pendingNotifications.push(...targetNotifs);
         }
       }
 
       const responseData = {
         activityId: formActivity._id.toString(),
         identified: true,
-        leadRecorded: true,
+        leadRecorded,
       };
       await Activity.updateOne(
         { _id: formActivity._id },

@@ -55,7 +55,10 @@ export function createLeadController() {
           req.validated.params.id,
           req.validated.body,
           req.user,
-          { socketService: req.app?.locals?.socketService }
+          {
+            socketService: req.app?.locals?.socketService,
+            timeZone: req.app?.locals?.appTimeZone,
+          }
         );
         return sendSuccess(res, {
           statusCode: 200,

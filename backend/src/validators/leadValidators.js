@@ -76,6 +76,7 @@ export const listLeadsQuerySchema = z
     assignedTo: objectIdSchema('assignedTo').optional(),
     unassigned: z.enum(['true', 'false']).optional(),
     source: z.enum(LEAD_SOURCES).optional(),
+    campaignId: objectIdSchema('campaignId').optional(),
   })
   .strict()
   .superRefine((data, ctx) => {

@@ -9,6 +9,7 @@ import { User } from '../models/User.js';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
 import { buildPaginationMeta, parsePaginationQuery } from '../utils/pagination.js';
 import { withTransaction } from '../utils/transaction.js';
+import { campaignAudienceService as defaultCampaignAudienceService } from './campaignAudienceService.js';
 
 const COMPANY_SORT_FIELDS = ['name', 'intentScore', 'annualRevenue', 'createdAt', 'updatedAt'];
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -254,7 +255,10 @@ function buildCompanyUpdateOperations(body) {
  * Factory for the Companies domain service.
  * Calls `campaignAudienceService` hooks when provided.
  */
-export function createCompanyService({ campaignAudienceService = null, nowProvider = null } = {}) {
+export function createCompanyService({
+  campaignAudienceService = defaultCampaignAudienceService,
+  nowProvider = null,
+} = {}) {
   function getNow(overrideNow) {
     if (overrideNow instanceof Date) return overrideNow;
     if (typeof nowProvider === 'function') return nowProvider();
@@ -469,6 +473,7 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
 
       const updateOps = buildCompanyUpdateOperations(body);
 
+      const nameChanged = 'name' in body && body.name !== existing.name;
       const audienceRelevantChanged =
         ('industry' in body && (body.industry ?? null) !== previousIndustry) ||
         ('location' in body && (body.location ?? null) !== previousLocation) ||
@@ -476,11 +481,7 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
           (body.employeeCount === null ? null : deriveCompanySize(body.employeeCount)) !==
             previousSize);
 
-      if (
-        audienceRelevantChanged &&
-        campaignAudienceService &&
-        typeof campaignAudienceService.recomputeForCompany === 'function'
-      ) {
+      if ((nameChanged || audienceRelevantChanged) && campaignAudienceService) {
         const now = getNow();
         const updated = await withTransaction(async (session) => {
           const doc = await Company.findOneAndUpdate(
@@ -495,11 +496,26 @@ export function createCompanyService({ campaignAudienceService = null, nowProvid
               'Archived companies cannot be updated.'
             );
           }
-          await campaignAudienceService.recomputeForCompany({
-            company: doc,
-            now,
-            session,
-          });
+          if (
+            nameChanged &&
+            typeof campaignAudienceService.refreshCompanyNameSnapshot === 'function'
+          ) {
+            await campaignAudienceService.refreshCompanyNameSnapshot({
+              companyId: doc._id,
+              name: doc.name,
+              session,
+            });
+          }
+          if (
+            audienceRelevantChanged &&
+            typeof campaignAudienceService.recomputeForCompany === 'function'
+          ) {
+            await campaignAudienceService.recomputeForCompany({
+              company: doc,
+              now,
+              session,
+            });
+          }
           return doc;
         });
         return toCompanyDTO(updated);

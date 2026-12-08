@@ -1,6 +1,6 @@
 # MarketPulse — Authorization Matrix
 
-**Status:** Approved v1.2 · 8 December 2026
+**Status:** Approved v1.3 · 8 December 2026
 **Sources:** requirements-v1.0.md, database-schema.md, api-contract.md, and supervisor-approved decisions A1–A4 and B1–B7.
 
 ## 1. Scope definitions
@@ -47,7 +47,7 @@ Legend: G = global; T = team; P = unassigned pool; O = own; M = marketing; R = r
 - Marketing Manager may read company/contact records and company intent breakdown, but cannot read leads, tasks, notes or activities. Marketing dashboard/reporting is limited to approved campaign metrics and high-intent company count; it does not expose per-rep sales performance.
 - Sales roles see only campaign name, dates and status. They cannot read campaign membership, audience details, reporting, attributed lead details through campaign reporting, or manage campaigns.
 - Campaign membership and reporting are Admin/Marketing Manager only. Marketing Manager can manage campaigns and read membership/reporting; Admin has global access.
-- Notifications are strictly recipient-owned. No role, including Admin, may read another user's notification inbox.
+- Notifications are strictly recipient-owned. No role, including Admin, may read another user's notification inbox. Do not notify an actor about their own action: suppress `lead_assigned` when the new assignee is the user performing the assignment; suppress `lead_status_changed` for the user changing the status, but still notify that user's relevant Sales Manager when applicable.
 - CRUD means create/read/update/delete subject to schema invariants, company lifecycle, and reassignment constraints. Company archive/restore is separately controlled.
 - Leads, Contacts, Activities and Tasks remain hidden when their parent Company is archived, except public tracking behavior explicitly specified in api-contract.md §B11 #3.
 

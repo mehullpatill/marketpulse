@@ -5,7 +5,7 @@ export function createCompanyController(defaultOptions = {}) {
   function resolveService(req) {
     return createCompanyService({
       campaignAudienceService:
-        req.app?.locals?.campaignAudienceService ?? defaultOptions.campaignAudienceService ?? null,
+        req.app?.locals?.campaignAudienceService ?? defaultOptions.campaignAudienceService ?? undefined,
       nowProvider:
         req.app?.locals?.companyNowProvider ?? defaultOptions.nowProvider ?? null,
     });

@@ -69,11 +69,17 @@ export async function scoreCompanyForActivity({ companyId, eventType, session = 
   const crossedHighIntent =
     previousScore < HIGH_INTENT_THRESHOLD && newScore >= HIGH_INTENT_THRESHOLD;
 
+  const updatedCompany = {
+    ...previousDoc.toObject(),
+    intentScore: newScore,
+  };
+
   return {
     scorePoints: points,
     scoreApplied: true,
     crossedHighIntent,
     company: previousDoc,
+    updatedCompany,
   };
 }
 

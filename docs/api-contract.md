@@ -1,10 +1,10 @@
 # MarketPulse — API Contract (Parts A & B)
 
-**Status:** Approved v1.3 · Parts A & B · 8 December 2026
+**Status:** Approved v1.4 · Parts A & B · 8 December 2026
 **Scope:** Approved API contract for Part A and Part B resource endpoints, public demo tracking, analytics, and Socket.IO.
-**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.2, and supervisor-approved decisions A1–A4 and B1–B7 dated 8 December 2026.
+**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.3, and supervisor-approved decisions A1–A4, B1–B7, and the notification actor-suppression decision dated 8 December 2026.
 
-Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.3 incorporates A1–A4 and B1–B7, removes Lead deletion, and retains Contact deletion as a later endpoint.
+Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.4 incorporates A1–A4, B1–B7, and the notification actor-suppression decision; removes Lead deletion and retains Contact deletion as a later endpoint.
 
 ## A1. Endpoint path baseline
 
@@ -564,7 +564,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Validation rules:** Reject client-supplied `createdBy`, `campaignId` (per `architecture.md` §3: never trust client-supplied campaign attribution), `convertedAt`, `notes` (or accept initial note only via dedicated endpoint), and unknown keys (`422`). If `contactId` is supplied, verify `contact.companyId === lead.companyId`. Verify `assignedTo` user is `Active` and role is `Sales Representative` or `Sales Manager`.
 - **Success response:** `201`; `{ success: true, data: { lead: LeadDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404` (company/contact missing, archived, or out of scope); `409 CONFLICT` (`contact.companyId !== lead.companyId` or ineligible `assignedTo`); `422`.
-- **Business rules:** Server sets `createdBy = currentUser._id` for authenticated lead creation; public unauthenticated website_form leads set `createdBy = null` (approved B1). If `status === 'Converted'`, set `convertedAt = now`. When a non-null assignee is newly assigned, persist `lead_assigned` Notification in the same transaction; emit `notification:new` only after commit.
+- **Business rules:** Server sets `createdBy = currentUser._id` for authenticated lead creation; public unauthenticated website_form leads set `createdBy = null` (approved B1). If `status === 'Converted'`, set `convertedAt = now`. When a non-null assignee is newly assigned, persist `lead_assigned` Notification in the same transaction only if the assignee is not the user performing the assignment; emit `notification:new` only after commit. Never notify an actor about their own action.
 - **Database operations:** Validate `Company`, optional `Contact`, optional `assignedTo` `User`; transactionally insert `Lead` and any `lead_assigned` Notification.
 - **Transactional:** Yes when a notification is created; commit Lead and Notification together, then emit Socket.IO event after commit.
 - **Security & idempotency:** CSRF required.
@@ -595,7 +595,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Business rules (`requirements-v1.0.md` §1.4, §1.7, §1.9; `database-schema.md` §2.4):**
   - **Final status rule:** `Converted` and `Lost` are final statuses; only `Admin` or `Sales Manager` (within scope) may transition a lead out of `Converted` or `Lost` (`403 FORBIDDEN` for Sales Rep).
   - Manage `convertedAt`: set `convertedAt = now` when entering `Converted`; clear `convertedAt = null` when reopened out of `Converted`.
-  - **Lead status change notification:** When `status` changes, persist and emit `lead_status_changed` to `lead.assignedTo` (if set) and their relevant `Sales Manager` (`assignee.managerId` when assignee is a Sales Rep).
+  - **Lead status change notification:** When `status` changes, persist and emit `lead_status_changed` to the assigned user (if set) and their relevant `Sales Manager` (`assignee.managerId` when assignee is a Sales Rep), excluding the user who changed the status. The Sales Manager still receives the notification when they are the assignee's manager, even if they performed the status change.
   - **Campaign conversion target check:** If `lead.campaignId` is set and status transitions into `Converted`, recompute campaign conversions (`retained Converted attributed leads + purgedConversionCount`). If `campaign.targetMetric === 'conversions'` and `count >= campaign.targetValue`, run atomic claim (`{ _id: campaignId, targetReachedAt: { $exists: false } }` → `$set: { targetReachedAt: now }`); if matched (`modifiedCount === 1`), notify `campaign.createdBy` and all Active `Marketing Manager`s (`campaign_target_reached`).
 - **Database operations:** Transactionally update `Lead` and insert `lead_status_changed` Notifications for the assignee and relevant Sales Manager; socket emission occurs after commit. Campaign conversion-target behavior is deferred until TASK-011 attribution exists.
 - **Transactional:** Yes when status changes and notifications are created; no campaign attribution/target logic in this task.
@@ -610,7 +610,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Validation rules:** Validate ObjectIds; verify `assignedTo` user (when non-null) is `Active` and role is `Sales Representative` or `Sales Manager` (and within Manager's team).
 - **Success response:** `200`; `{ success: true, data: { lead: LeadDetailDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404`; `409 CONFLICT`; `422`.
-- **Business rules:** If `assignedTo` is non-null and changed, transactionally persist `lead_assigned` Notification to the new assignee (`requirements-v1.0.md` §1.9); emit socket event only after commit.
+- **Business rules:** If `assignedTo` is non-null and changed, transactionally persist `lead_assigned` Notification to the new assignee only when the new assignee is not the user performing the assignment (`requirements-v1.0.md` §1.9 and approved notification actor-suppression decision); emit socket event only after commit. Never notify an actor about their own action.
 - **Database operations:** Verify `Lead` + active `Company`; verify `Users`; transactionally update `Leads.assignedTo` and insert `Notification`.
 - **Transactional:** Yes when assignment changes and a notification is created.
 - **Security & idempotency:** CSRF required; idempotent when assigning same user (no duplicate notification if unchanged).

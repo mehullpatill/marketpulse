@@ -5,6 +5,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { applySecurityMiddleware } from './middleware/security.js';
 import { createAuthRouter } from './routes/authRoutes.js';
+import { createCampaignRouter } from './routes/campaignRoutes.js';
 import { createCompanyRouter } from './routes/companyRoutes.js';
 import { createContactRouter } from './routes/contactRoutes.js';
 import { createLeadRouter } from './routes/leadRoutes.js';
@@ -27,6 +28,7 @@ export function createApp(config, options = {}) {
 
   const rateLimiters = options.rateLimiters || createRateLimiters(options.rateLimitOverrides);
   app.locals.rateLimiters = rateLimiters;
+  app.locals.appTimeZone = config.APP_TIMEZONE;
   if (options.socketService) {
     app.locals.socketService = options.socketService;
   }
@@ -54,6 +56,7 @@ export function createApp(config, options = {}) {
   );
   app.use('/api/contacts', createContactRouter({ config }));
   app.use('/api/leads', createLeadRouter({ config }));
+  app.use('/api/campaigns', createCampaignRouter({ config }));
   app.use('/api/notifications', createNotificationRouter({ config }));
 
   app.use(notFoundHandler);

@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
 import { buildPaginationMeta, parsePaginationQuery } from '../utils/pagination.js';
 import { withTransaction } from '../utils/transaction.js';
+import { evaluateAndClaimCampaignTarget } from './campaignService.js';
 import { getAccessibleActiveCompanyIds } from './companyService.js';
 import {
   createNotification,
@@ -40,6 +41,7 @@ export function toLeadSummaryDTO(lead) {
       ? lead.expectedCloseDate.toISOString()
       : null,
     source: lead.source ?? null,
+    campaignId: lead.campaignId ? lead.campaignId.toString() : null,
     createdBy: lead.createdBy ? lead.createdBy.toString() : null,
     noteCount: Array.isArray(lead.notes) ? lead.notes.length : 0,
     convertedAt: lead.convertedAt ? lead.convertedAt.toISOString() : null,
@@ -293,6 +295,9 @@ export async function listLeads(query, caller) {
 
   if (query.status) clauses.push({ status: query.status });
   if (query.source) clauses.push({ source: query.source });
+  if (query.campaignId) {
+    clauses.push({ campaignId: new mongoose.Types.ObjectId(query.campaignId) });
+  }
   if (query.contactId) {
     clauses.push({ contactId: new mongoose.Types.ObjectId(query.contactId) });
   }
@@ -416,7 +421,12 @@ export async function getLeadById(leadId, caller) {
   return buildLeadDetail(lead);
 }
 
-export async function updateLead(leadId, body, caller, { socketService } = {}) {
+export async function updateLead(
+  leadId,
+  body,
+  caller,
+  { socketService, timeZone } = {}
+) {
   assertLeadRole(caller);
 
   const existing = await findAccessibleLead(leadId, caller);
@@ -496,6 +506,16 @@ export async function updateLead(leadId, body, caller, { socketService } = {}) {
             notification: created[i],
           });
         }
+      }
+
+      if (nextStatus === 'Converted' && doc.campaignId) {
+        const targetNotifs = await evaluateAndClaimCampaignTarget({
+          campaignId: doc.campaignId,
+          now: new Date(),
+          session,
+          timeZone,
+        });
+        pendingNotifications.push(...targetNotifs);
       }
 
       return doc;

@@ -424,14 +424,14 @@ describe('TASK-009 Leads CRUD, lifecycle, notes, and transactional notifications
       ).status
     ).toBe(404);
 
-    // Reject campaignId in list query and body
+    // Reject campaignId in body; allow campaignId filter in list query (scoped to caller)
     expect(
       (
         await request(app)
           .get(`/api/leads?campaignId=${new mongoose.Types.ObjectId()}`)
           .set('Cookie', adminCookie)
       ).status
-    ).toBe(422);
+    ).toBe(200);
     expect(
       (
         await request(app)
