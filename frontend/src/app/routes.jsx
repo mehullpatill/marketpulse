@@ -3,6 +3,9 @@ import { ProtectedRoute } from '../components/ProtectedRoute.jsx';
 import { PublicOnlyRoute } from '../components/PublicOnlyRoute.jsx';
 import { LoginPage } from '../features/auth/LoginPage.jsx';
 import { RegisterPage } from '../features/auth/RegisterPage.jsx';
+import { AnalyticsPage } from '../features/analytics/AnalyticsPage.jsx';
+import { CampaignsListPage } from '../features/campaigns/CampaignsListPage.jsx';
+import { CampaignDetailPage } from '../features/campaigns/CampaignDetailPage.jsx';
 import { CompaniesListPage } from '../features/companies/CompaniesListPage.jsx';
 import { CompanyDetailPage } from '../features/companies/CompanyDetailPage.jsx';
 import { ContactDetailPage } from '../features/contacts/ContactDetailPage.jsx';
@@ -10,6 +13,9 @@ import { ContactsListPage } from '../features/contacts/ContactsListPage.jsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.jsx';
 import { LeadDetailPage } from '../features/leads/LeadDetailPage.jsx';
 import { LeadsListPage } from '../features/leads/LeadsListPage.jsx';
+import { TaskDetailPage } from '../features/tasks/TaskDetailPage.jsx';
+import { TasksListPage } from '../features/tasks/TasksListPage.jsx';
+import { UserApprovalsPage } from '../features/users/UserApprovalsPage.jsx';
 import { MilestonePlaceholderPage } from '../features/placeholder/MilestonePlaceholderPage.jsx';
 import { AppLayout } from '../layouts/AppLayout.jsx';
 import { ROLES } from '../utils/navigation.js';
@@ -31,11 +37,15 @@ export function AppRoutes() {
           <Route path="/contacts/:id" element={<ContactDetailPage />} />
           <Route
             path="/campaigns"
-            element={<MilestonePlaceholderPage title="Campaigns" />}
+            element={<CampaignsListPage />}
+          />
+          <Route
+            path="/campaigns/:id"
+            element={<CampaignDetailPage />}
           />
           <Route
             path="/analytics"
-            element={<MilestonePlaceholderPage title="Analytics" />}
+            element={<AnalyticsPage />}
           />
 
           <Route
@@ -47,13 +57,14 @@ export function AppRoutes() {
           >
             <Route path="/leads" element={<LeadsListPage />} />
             <Route path="/leads/:id" element={<LeadDetailPage />} />
-            <Route path="/tasks" element={<MilestonePlaceholderPage title="Tasks" />} />
+            <Route path="/tasks" element={<TasksListPage />} />
+            <Route path="/tasks/:id" element={<TaskDetailPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
             <Route
               path="/users"
-              element={<MilestonePlaceholderPage title="User Approvals" />}
+              element={<UserApprovalsPage />}
             />
           </Route>
         </Route>

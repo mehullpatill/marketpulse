@@ -34,25 +34,25 @@ const NAV_ITEMS = [
     to: '/campaigns',
     label: 'Campaigns',
     roles: [ROLES.ADMIN, ROLES.MARKETING_MANAGER, ROLES.SALES_MANAGER, ROLES.SALES_REP],
-    implemented: false,
+    implemented: true,
   },
   {
     to: '/tasks',
     label: 'Tasks',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP],
-    implemented: false,
+    implemented: true,
   },
   {
     to: '/analytics',
     label: 'Analytics',
     roles: [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REP, ROLES.MARKETING_MANAGER],
-    implemented: false,
+    implemented: true,
   },
   {
     to: '/users',
     label: 'User Approvals',
     roles: [ROLES.ADMIN],
-    implemented: false,
+    implemented: true,
   },
 ];
 
