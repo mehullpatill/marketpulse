@@ -4,12 +4,14 @@ import { createCsrfMiddleware } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { applySecurityMiddleware } from './middleware/security.js';
+import { createAnalyticsRouter } from './routes/analyticsRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createCampaignRouter } from './routes/campaignRoutes.js';
 import { createCompanyRouter } from './routes/companyRoutes.js';
 import { createContactRouter } from './routes/contactRoutes.js';
 import { createLeadRouter } from './routes/leadRoutes.js';
 import { createNotificationRouter } from './routes/notificationRoutes.js';
+import { createTaskRouter } from './routes/taskRoutes.js';
 import { createTrackingRouter } from './routes/trackingRoutes.js';
 import { createUserRouter } from './routes/userRoutes.js';
 
@@ -38,6 +40,12 @@ export function createApp(config, options = {}) {
   if (options.companyNowProvider) {
     app.locals.companyNowProvider = options.companyNowProvider;
   }
+  if (options.taskNowProvider) {
+    app.locals.taskNowProvider = options.taskNowProvider;
+  }
+  if (options.analyticsNowProvider) {
+    app.locals.analyticsNowProvider = options.analyticsNowProvider;
+  }
 
   if (typeof options.registerRoutes === 'function') {
     options.registerRoutes(app, { config, rateLimiters });
@@ -57,6 +65,8 @@ export function createApp(config, options = {}) {
   app.use('/api/contacts', createContactRouter({ config }));
   app.use('/api/leads', createLeadRouter({ config }));
   app.use('/api/campaigns', createCampaignRouter({ config }));
+  app.use('/api/tasks', createTaskRouter({ config }));
+  app.use('/api/analytics', createAnalyticsRouter({ config }));
   app.use('/api/notifications', createNotificationRouter({ config }));
 
   app.use(notFoundHandler);
