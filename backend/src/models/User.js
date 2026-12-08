@@ -65,6 +65,13 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Internal monotonic counter incremented during last-Admin checks to force WiredTiger
+    // document write locks without altering business fields or updatedAt.
+    adminLockSeq: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
   },
   {
     timestamps: true,

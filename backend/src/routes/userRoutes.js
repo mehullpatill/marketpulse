@@ -7,6 +7,9 @@ import { validateRequest } from '../middleware/validate.js';
 import { updateOwnProfileBodySchema } from '../validators/authValidators.js';
 import {
   approveUserBodySchema,
+  changeUserRoleBodySchema,
+  deleteUserBodySchema,
+  disableUserBodySchema,
   emptyObjectSchema,
   listUsersQuerySchema,
   setUserManagerBodySchema,
@@ -69,6 +72,42 @@ export function createUserRouter({ config }) {
       body: setUserManagerBodySchema,
     }),
     userController.setManager
+  );
+
+  router.patch(
+    '/:id/role',
+    authenticate,
+    adminOnly,
+    validateRequest({
+      params: userIdParamSchema,
+      query: emptyObjectSchema,
+      body: changeUserRoleBodySchema,
+    }),
+    userController.changeRole
+  );
+
+  router.patch(
+    '/:id/status',
+    authenticate,
+    adminOnly,
+    validateRequest({
+      params: userIdParamSchema,
+      query: emptyObjectSchema,
+      body: disableUserBodySchema,
+    }),
+    userController.disable
+  );
+
+  router.delete(
+    '/:id',
+    authenticate,
+    adminOnly,
+    validateRequest({
+      params: userIdParamSchema,
+      query: emptyObjectSchema,
+      body: deleteUserBodySchema,
+    }),
+    userController.remove
   );
 
   return router;

@@ -51,4 +51,44 @@ export const setUserManagerBodySchema = z
   })
   .strict();
 
+export const changeUserRoleBodySchema = z
+  .object({
+    role: z.enum(USER_ROLES, { error: 'Valid role is required.' }),
+    managerId: objectIdSchema('managerId').optional(),
+    replacementUserId: objectIdSchema('replacementUserId').optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.role === 'Sales Representative' && !data.managerId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['managerId'],
+        message: 'managerId is required when changing role to Sales Representative.',
+      });
+    }
+
+    if (data.role !== 'Sales Representative' && data.managerId !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['managerId'],
+        message: 'managerId must be omitted for non-Sales Representative roles.',
+      });
+    }
+  });
+
+export const disableUserBodySchema = z
+  .object({
+    status: z.literal('Disabled', { error: 'status must be Disabled.' }),
+    replacementUserId: objectIdSchema('replacementUserId').optional(),
+  })
+  .strict();
+
+export const deleteUserBodySchema = z
+  .object({
+    replacementUserId: objectIdSchema('replacementUserId').optional(),
+  })
+  .strict()
+  .optional()
+  .transform((val) => val ?? {});
+
 export { emptyObjectSchema };

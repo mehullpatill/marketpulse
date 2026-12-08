@@ -1,5 +1,8 @@
 import {
   approveUser,
+  changeUserRole,
+  deleteUser,
+  disableUser,
   listUsers,
   rejectUser,
   setUserManager,
@@ -50,6 +53,46 @@ export function createUserController() {
           req.validated.body.managerId
         );
         return sendSuccess(res, { statusCode: 200, data: { user } });
+      } catch (err) {
+        return next(err);
+      }
+    },
+
+    async changeRole(req, res, next) {
+      try {
+        const result = await changeUserRole(
+          req.validated.params.id,
+          req.validated.body,
+          { socketService: req.app?.locals?.socketService }
+        );
+        return sendSuccess(res, { statusCode: 200, data: result });
+      } catch (err) {
+        return next(err);
+      }
+    },
+
+    async disable(req, res, next) {
+      try {
+        const result = await disableUser(
+          req.validated.params.id,
+          req.validated.body,
+          { socketService: req.app?.locals?.socketService }
+        );
+        return sendSuccess(res, { statusCode: 200, data: result });
+      } catch (err) {
+        return next(err);
+      }
+    },
+
+    async remove(req, res, next) {
+      try {
+        const result = await deleteUser(
+          req.validated.params.id,
+          req.validated.body,
+          req.user._id,
+          { socketService: req.app?.locals?.socketService }
+        );
+        return sendSuccess(res, { statusCode: 200, data: result });
       } catch (err) {
         return next(err);
       }
