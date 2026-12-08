@@ -18,15 +18,36 @@ export function toNotificationDTO(doc) {
 
 export function toNotificationSocketPayload(doc) {
   return {
-    id: doc._id.toString(),
+    id: doc._id ? doc._id.toString() : doc.id,
     type: doc.type,
     title: doc.title,
     message: doc.message,
     entityType: doc.entityType ?? null,
     entityId: doc.entityId ? doc.entityId.toString() : null,
-    readAt: doc.readAt ? doc.readAt.toISOString() : null,
-    createdAt: doc.createdAt.toISOString(),
+    readAt: doc.readAt instanceof Date ? doc.readAt.toISOString() : doc.readAt ?? null,
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
   };
+}
+
+/**
+ * Emit `notification:new` Socket.IO events after an enclosing transaction has committed.
+ */
+export function emitNotificationsPostCommit(items, { socketService } = {}) {
+  if (!socketService || !Array.isArray(items) || items.length === 0) {
+    return;
+  }
+
+  for (const item of items) {
+    const recipientId = item?.recipientId ? String(item.recipientId) : null;
+    const payloadSource = item?.notification || item;
+    if (!recipientId || !payloadSource) {
+      continue;
+    }
+    socketService.emitNotificationToUser(
+      recipientId,
+      toNotificationSocketPayload(payloadSource)
+    );
+  }
 }
 
 function buildNotificationPayload({
@@ -57,13 +78,21 @@ function buildNotificationPayload({
 
 /**
  * Persist a notification to MongoDB and emit `notification:new` post-commit if socketService is attached.
+ * When `session` is supplied, persistence participates in that transaction and socket emission is deferred
+ * to the caller after commit via `emitNotificationsPostCommit`.
  */
-export async function createNotification(input, { socketService } = {}) {
-  const created = await Notification.create(buildNotificationPayload(input));
-  socketService?.emitNotificationToUser(
-    created.recipientId.toString(),
-    toNotificationSocketPayload(created)
-  );
+export async function createNotification(input, { socketService, session } = {}) {
+  const payload = buildNotificationPayload(input);
+  const created = session
+    ? (await Notification.create([payload], { session }))[0]
+    : await Notification.create(payload);
+
+  if (!session) {
+    socketService?.emitNotificationToUser(
+      created.recipientId.toString(),
+      toNotificationSocketPayload(created)
+    );
+  }
   return toNotificationDTO(created);
 }
 
@@ -71,13 +100,19 @@ export async function createNotification(input, { socketService } = {}) {
  * Persist a notification guarded by a deterministic unique `dedupeKey` (used by task reminders).
  * Duplicate `dedupeKey` inserts resolve cleanly with `{ created: false, notification: null }`.
  */
-export async function createIdempotentNotification(input, { socketService } = {}) {
+export async function createIdempotentNotification(input, { socketService, session } = {}) {
   try {
-    const created = await Notification.create(buildNotificationPayload(input));
-    socketService?.emitNotificationToUser(
-      created.recipientId.toString(),
-      toNotificationSocketPayload(created)
-    );
+    const payload = buildNotificationPayload(input);
+    const created = session
+      ? (await Notification.create([payload], { session }))[0]
+      : await Notification.create(payload);
+
+    if (!session) {
+      socketService?.emitNotificationToUser(
+        created.recipientId.toString(),
+        toNotificationSocketPayload(created)
+      );
+    }
     return { created: true, notification: toNotificationDTO(created) };
   } catch (err) {
     if (err?.code === 11000) {
@@ -88,19 +123,25 @@ export async function createIdempotentNotification(input, { socketService } = {}
 }
 
 /**
- * Persist and emit notifications for multiple recipients post-commit.
+ * Persist notifications for multiple recipients; emits immediately only when no `session` is open.
  */
-export async function createNotificationsForRecipients(inputs, { socketService } = {}) {
+export async function createNotificationsForRecipients(inputs, { socketService, session } = {}) {
   if (!Array.isArray(inputs) || inputs.length === 0) {
     return [];
   }
 
-  const createdDocs = await Notification.insertMany(inputs.map(buildNotificationPayload));
-  for (const doc of createdDocs) {
-    socketService?.emitNotificationToUser(
-      doc.recipientId.toString(),
-      toNotificationSocketPayload(doc)
-    );
+  const payloads = inputs.map(buildNotificationPayload);
+  const createdDocs = session
+    ? await Notification.insertMany(payloads, { session })
+    : await Notification.insertMany(payloads);
+
+  if (!session) {
+    for (const doc of createdDocs) {
+      socketService?.emitNotificationToUser(
+        doc.recipientId.toString(),
+        toNotificationSocketPayload(doc)
+      );
+    }
   }
   return createdDocs.map(toNotificationDTO);
 }

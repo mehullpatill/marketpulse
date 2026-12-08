@@ -7,6 +7,7 @@ import { applySecurityMiddleware } from './middleware/security.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createCompanyRouter } from './routes/companyRoutes.js';
 import { createContactRouter } from './routes/contactRoutes.js';
+import { createLeadRouter } from './routes/leadRoutes.js';
 import { createNotificationRouter } from './routes/notificationRoutes.js';
 import { createUserRouter } from './routes/userRoutes.js';
 
@@ -46,6 +47,7 @@ export function createApp(config, options = {}) {
     })
   );
   app.use('/api/contacts', createContactRouter({ config }));
+  app.use('/api/leads', createLeadRouter({ config }));
   app.use('/api/notifications', createNotificationRouter({ config }));
 
   if (typeof options.registerRoutes === 'function') {

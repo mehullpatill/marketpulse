@@ -26,15 +26,16 @@ TASK-001 (Setup & .gitignore)
                     ├─▶ TASK-005 (User Admin List/Approve/Reject/Manager)
                     │     └─▶ TASK-006 (User Role Change/Disable/Delete) [BLOCKED]
                     └─▶ TASK-013 (Notifications Persistence & API)
-                          └─▶ TASK-007 (Company Lifecycle) & TASK-008 (Contacts) [TASK-008 PARTIALLY BLOCKED]
+                          └─▶ TASK-007 (Company Lifecycle) & TASK-008 (Contacts — four CRUD endpoints)
                                 ├─▶ TASK-011 (Campaigns & Audience Engine)
-                                ├─▶ TASK-009 (Leads & Notes)             [Uses TASK-011, TASK-013]
+                                ├─▶ TASK-009 (Leads & Notes)             [Uses TASK-013, TASK-015; TASK-011 attribution deferred]
                                 └─▶ TASK-010 (Public Tracking & Scoring) [Uses TASK-011, TASK-013; PARTIALLY BLOCKED]
                                       └─▶ TASK-012 (Tasks CRUD & Derived Overdue)
                                             ├─▶ TASK-014 (Dashboards & Analytics)
                                             └─▶ TASK-016 (Daily 09:00 Reminder Scheduler + Catch-up)
-                                                  └─▶ TASK-017 (Optional Company Purge Job — LAST)
+                                                  └─▶ TASK-019 (Contact Deletion — after Leads & Activities)
                                                         └─▶ TASK-018 (Full Replica-Set Integration & Hardening)
+                                                              └─▶ TASK-017 (Optional Company Purge Job — LAST)
 ```
 
 ---
@@ -46,7 +47,7 @@ Do **not** implement blocked behavior using silent assumptions. Resolve the cite
 | Task ID | Blocked / Partially Blocked Scope | Unresolved Decisions Required to Unblock |
 |---|---|---|
 | **TASK-006** (`Stage 5`: Role Change / Disable / User Delete) | **Fully blocked** for user deletion, role change, and disablement with dependents | 1. Separate `Sales Manager` replacement input design (`api-contract.md` §A3.13; affects §§A3.10, A3.12).<br>2. Reassignment field list (`Companies.ownerId`, `Leads.assignedTo`, `Tasks.assignedTo`, `Users.managerId`) + `Notifications` inbox deletion (`api-contract.md` §A7 #2).<br>3. Treatment of `Companies.archivedBy`, `Users.approvedBy`, `Leads.notes[].authorId` (`api-contract.md` §A7 #3). |
-| **TASK-008** (`Stage 6`: Contacts CRUD & Delete) | **Blocked** for Sales Representative role checks and Contact deletion Activity cleanup | 1. Sales Representative Contact permissions (`auth-matrix.md` §§2, 5: proposed read/create/update within owned companies; delete denied).<br>2. Handling of `Activities.contactId` on Contact deletion (`api-contract.md` §B11 #5). |
+| **TASK-008** (`Stage 6`: Contacts CRUD) | **Unblocked and implemented** — four endpoints; Contact deletion moved to TASK-019 after Leads and Activities exist. | Approved A4 Contact permissions and B5 Activity-reference cleanup are recorded in `auth-matrix.md` and `api-contract.md`. |
 | **TASK-010** (`Stage 8`: Public Tracking Identify) | **Partially blocked** on `website_form` Lead creation & archived returning-visitor edge case | 1. `Leads.createdBy` requirement (`database-schema.md` §2.4 required `Users._id`) for unauthenticated `website_form` leads (`api-contract.md` §B11 #1).<br>2. Existing archived-company `Contact` on `identify` (`§B11 #3`) and multi-campaign attribution tie-break (`§B11 #4`). |
 | **TASK-007, TASK-009, TASK-012, TASK-014** (`Stages 6, 7, 10, 11`) | **Clarification needed** on Sales Manager scope edge cases | Whether Sales Manager `ownerId = self` / `assignedTo = self` is included in Team scope (`T`), and whether `Activities` / `Tasks` include unassigned pool (`auth-matrix.md` §§1–2; `api-contract.md` §B11 #2, #7). |
 | **TASK-011** (`Stage 9`: Campaigns) | **Clarification needed** on snapshot refresh & draft deletion | `CampaignAccounts.companyNameSnapshot` refresh when active `Company.name` changes (`database-schema.md` §2.7) and Draft-only `DELETE /api/campaigns/:id` rule (`api-contract.md` §B11 #6). |
@@ -223,45 +224,48 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
   - `DELETE /api/companies/:id` runs a MongoDB transaction setting `archivedAt`, `archivedBy`, `purgeEligibleAt = +30 days`, and closing active `CampaignAccounts` (`leftAt = now`).
   - `POST /api/companies/:id/restore` verifies `now <= purgeEligibleAt` (`409` if expired), clears archive fields, and re-evaluates dynamic campaign audiences transactionally.
 - **Testing requirements:** Unit + Supertest + replica-set transaction tests for scope (`G`/`T+P`/`O`/`R`), `companySize` derivation, archive visibility hiding, 30-day restore expiry boundary, and rollback on failure.
-- **Security considerations:** Reject `archived=true` for Sales Rep / Marketing Manager; clarify Sales Manager self-owned `T+P` scope (`§B11 #2`) before implementation.
+- **Security considerations:** Reject `archived=true` for Sales Rep / Marketing Manager; enforce the approved Sales Manager self-owned Team scope (B2).
 
-#### `TASK-008` [PARTIALLY BLOCKED]: Contacts CRUD and deletion with same-company Lead reassignment (`B2`)
-- **Objective:** Implement `Contacts` schema/indexes and all 5 Contact endpoints, enforcing active-company visibility and transactional same-company Lead reassignment before deletion.
-- **Dependencies:** `TASK-007`, `TASK-009` (`Lead` model for deletion check), **AND supervisor approval of Sales Rep Contact permissions (`auth-matrix.md` §§2, 5)**.
+#### `TASK-008`: Contacts CRUD (four endpoints; deletion deferred)
+- **Objective:** Implement the Contact model/indexes and list, create, get, and update endpoints, enforcing active-company visibility and approved role scopes. Contact deletion is a separate final lifecycle task (`TASK-019`) after Lead and Activity models exist.
+- **Dependencies:** `TASK-007`; supervisor approvals A4 and B5 are already recorded.
 - **Relevant documents:** `docs/requirements-v1.0.md` §1.3; `docs/database-schema.md` §§2.3, 3.1; `docs/auth-matrix.md` §§2, 5; `docs/api-contract.md` §B2, §B11 #5.
 - **Expected files/modules:**
   - `backend/src/models/Contact.js` (including partial unique index on `visitorId`)
   - `backend/src/validators/contactValidators.js`, `backend/src/services/contactService.js`, `backend/src/controllers/contactController.js`, `backend/src/routes/contactRoutes.js`
 - **Acceptance criteria:**
-  - Rejects create/update/delete if parent Company is archived (`404`/`409`) and hides contacts of archived companies.
-  - Enforces supervisor-approved Sales Representative Contact role/scope permissions (`O: read/create/update within owned companies; deletion denied` if approved).
-  - `DELETE /api/contacts/:id` blocks deletion (`409 REPLACEMENT_REQUIRED`) when Leads reference `contactId` unless a valid `replacementContactId` from the **exact same `companyId`** is supplied; executes Lead reassignment + approved `Activities.contactId` handling + Contact deletion transactionally.
-  - `Marketing Manager` receives related company intent breakdown on Contact reads.
-- **Testing requirements:** Replica-set transaction tests for same-company vs cross-company replacement rejection, single-contact blocked deletion, Sales Rep permission enforcement, and archived-company hiding.
-- **Security considerations:** **Partially blocked** pending supervisor approval of Sales Rep Contact permissions and `Activities.contactId` deletion cleanup; preserve `visitorId` partial unique index integrity.
+  - Rejects create/update if parent Company is archived (`404`/`409`) and hides contacts of archived companies.
+  - Enforces approved Sales Representative Contact permissions (`O: read/create/update within owned companies; deletion denied`).
+  - `Marketing Manager` receives related company intent breakdown on Contact reads; Contact deletion is not exposed in this task.
+- **Testing requirements:** Unit + Supertest tests for all four endpoints, Sales Rep permission enforcement, Marketing Manager read-only behavior, visitorId partial uniqueness, and archived-company hiding.
+- **Security considerations:** Preserve `visitorId` partial unique index integrity; reject all unsupported fields and enforce active-company scope.
 
 ---
 
 ### Stage 7 — Leads and activities
 
-#### `TASK-009`: Leads CRUD, assignment, final-status reopening guard, notes, and CRM Activity timeline (`B3`, `B4`)
-- **Objective:** Implement `Lead` and `Activity` Mongoose models/indexes, Leads CRUD/assign/notes endpoints (`B3`), and authenticated CRM `GET /api/activities` timeline (`B4`).
-- **Dependencies:** `TASK-007`, `TASK-008`, `TASK-011` (Campaign attribution read/conversion check), `TASK-013` (Notification emitter for `lead_assigned` and `lead_status_changed`), `TASK-012` (optional `Tasks.leadId` cleanup on Lead delete).
-- **Relevant documents:** `docs/requirements-v1.0.md` §§1.4, 1.5, 1.9; `docs/database-schema.md` §§2.4, 2.5, 3; `docs/auth-matrix.md` §§1–2, 4; `docs/api-contract.md` §§B3, B4, B11 #2, #5, #7.
+#### `TASK-009`: Leads CRUD, assignment, final-status rule, notes, and notifications
+- **Objective:** Implement the Lead model/indexes and the authenticated Leads endpoints: list, create, get, update via `PUT /api/leads/:id`, status changes, assignment, and embedded notes. Do not implement Lead deletion or Activity/Task models.
+- **Dependencies:** `TASK-007`, `TASK-008`, `TASK-013` (notification persistence), `TASK-015` (Socket.IO emitter). Campaign attribution and conversion-target handling are deferred to `TASK-011`.
+- **Relevant documents:** `docs/requirements-v1.0.md` §§1.4, 1.9; `docs/database-schema.md` §2.4; `docs/auth-matrix.md` §§1–2, 4; `docs/api-contract.md` §B3 and §B11.
 - **Expected files/modules:**
-  - `backend/src/models/Lead.js`, `backend/src/models/Activity.js`
-  - `backend/src/validators/leadValidators.js`, `backend/src/validators/activityValidators.js`
-  - `backend/src/services/leadService.js`, `backend/src/services/activityService.js`
-  - `backend/src/controllers/leadController.js`, `backend/src/controllers/activityController.js`
-  - `backend/src/routes/leadRoutes.js`, `backend/src/routes/activityRoutes.js`
+  - `backend/src/models/Lead.js`
+  - `backend/src/validators/leadValidators.js`
+  - `backend/src/services/leadService.js`, `backend/src/controllers/leadController.js`, `backend/src/routes/leadRoutes.js`
+  - Focused unit and integration tests for Leads and notification transaction behavior.
+  - Minimal changes to `backend/src/services/notificationService.js` and, only if needed, the existing transaction helper to accept optional MongoDB sessions and defer socket emission until successful commit.
 - **Acceptance criteria:**
-  - Marketing Manager blocked (`403 FORBIDDEN`) from all Lead and Activity endpoints.
-  - Sales Rep cannot view unassigned-pool Leads, cannot reassign `assignedTo` (`403 FORBIDDEN`), and cannot reopen `Converted` or `Lost` Leads (`403 FORBIDDEN`).
-  - `Lead.campaignId` immutable after attribution and rejected from client payloads; `contactId` verified to share `lead.companyId`.
-  - Lead assignment (`lead_assigned`) and status change (`lead_status_changed`) persist and emit Notifications post-commit; transitioning to `Converted` checks campaign conversion target atomically.
-  - `GET /api/activities` hides archived-company activities and scopes Sales Manager (`T`) vs Sales Rep (`O`) vs Admin (`G`).
-- **Testing requirements:** Unit & Supertest tests for final-status reopening guards, same-company contact check, assignment authorization, `Decimal128` `estimatedValue` handling, archived-company hiding, and campaign target atomic claim on conversion.
-- **Security considerations:** Confirm Sales Manager `T` vs `T+P` scope for Activities and `Leads.campaignId` filtering restriction for Sales roles (`§B11 #2, #7`).
+  - Implement `GET /api/leads`, `POST /api/leads`, `GET /api/leads/:id`, `PUT /api/leads/:id`, `PATCH /api/leads/:id/assign`, and `POST /api/leads/:id/notes` according to §B3. No `DELETE /api/leads/:id` route.
+  - Use the shared active-company helper pattern from TASK-008 for every Lead list/detail/mutation query; Leads belonging to archived companies are hidden and cannot be created or mutated.
+  - Enforce `auth-matrix.md` v1.2: Admin global scope; Sales Manager team plus self and unassigned pool as specified; Sales Representative own assigned Leads and owned-company creation scope; Marketing Manager denied all Lead endpoints. Assignment is Admin/Sales Manager only, with Active eligible assignees and team restrictions.
+  - Validate optional `contactId` belongs to the same active `companyId`; keep `companyId`, `createdBy`, `convertedAt`, `notes`, and `campaignId` server-controlled. Reject `campaignId` in every client payload and do not persist it in this task; TASK-011 adds attribution.
+  - Support statuses New, Contacted, Qualified, Proposal, Negotiation, Converted, Lost. Converted and Lost are final; only Admin or an in-scope Sales Manager may reopen. Set `convertedAt` on entry to Converted and clear it when an authorized user reopens from Converted.
+  - Notes are embedded in `Lead.notes`; server sets authorId and createdAt; preserve deleted-user display behavior for historical author references.
+  - When a Lead is newly assigned, persist `lead_assigned` Notification for the new assignee. On status change, persist `lead_status_changed` Notifications for the assigned user (if any) and their relevant Sales Manager (when assignee is a Sales Rep).
+  - Notification persistence participates in the same MongoDB transaction as the corresponding Lead create/assignment/status mutation. The notification service accepts an optional session. Socket.IO `notification:new` is emitted only after the transaction successfully commits; aborted transactions emit nothing. Preserve existing callers that do not supply a session.
+  - Do not create Activity or Task models, routes, collections, or stubs. Do not add campaign attribution or campaign target checks.
+- **Testing requirements:** Unit + Supertest/replica-set integration tests for all endpoints; G/T+P/O scope isolation; archived-company hiding; same-company contact validation; assignment authorization and no-op reassignment; all final-status transitions/reopen roles; convertedAt behavior; note author integrity; notification persistence rollback with Lead rollback; socket event emitted once after commit and never on abort; notification service backward compatibility without session; rejection of campaignId and unknown fields.
+- **Security considerations:** Strict allowlists, server-derived creator/author/assignee rules, no client-controlled campaign attribution, no Marketing Manager Lead access, and no socket emission inside an open transaction.
 
 ---
 
@@ -400,7 +404,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 
 #### `TASK-017` [LAST PRIORITY — OPTIONAL]: 30-day expired company purge job
 - **Objective:** Implement optional scheduled permanent purge for archived companies past their 30-day retention (`purgeEligibleAt < now`), atomically updating `Campaign.purgedEnquiryCount` and `Campaign.purgedConversionCount` while retaining `CampaignAccounts` snapshots.
-- **Dependencies:** All core stages (`TASK-007` through `TASK-016`) verified passing.
+- **Dependencies:** All core stages, including `TASK-018` integration/hardening and `TASK-019` Contact deletion, verified passing.
 - **Relevant documents:** `docs/requirements-v1.0.md` §1.2, U-04, `AGENTS.md` constraint 12; `docs/database-schema.md` §§2.2, 2.6, 2.7, 3.1; `docs/architecture.md` §§6, 8.
 - **Expected files/modules:**
   - `backend/src/jobs/companyPurgeJob.js`
@@ -417,7 +421,7 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
 
 #### `TASK-018`: End-to-end backend test suite, index verification, security audit, and deploy readiness check
 - **Objective:** Complete cross-module replica-set integration suite, concurrency tests, query/index audit, security hardening verification, and walking-skeleton readiness checklist prior to frontend integration.
-- **Dependencies:** `TASK-001` through `TASK-016` (and `TASK-017` if included).
+- **Dependencies:** `TASK-001` through `TASK-016` and `TASK-019`; complete before optional `TASK-017`.
 - **Relevant documents:** `docs/architecture.md` §§4, 8, 9; `docs/requirements-v1.0.md` §2; `docs/auth-matrix.md`; `docs/api-contract.md`.
 - **Expected files/modules:**
   - `backend/tests/integration/*.test.js` (lifecycle, RBAC matrix, CSRF, tracking concurrency, analytics isolation, Socket.IO auth)
@@ -428,3 +432,13 @@ SEED_ADMIN_PASSWORD=<admin-password-placeholder>
   - Zero real secrets in repo; `.gitignore` verified; `@google/genai` absent.
 - **Testing requirements:** Full `vitest` run (unit + integration + concurrency + lifecycle) passing 100% with zero skipped tests.
 - **Security considerations:** Verify negative authorization tests (every denied role returns `403`, out-of-scope returns `404`, inactive accounts rejected on HTTP and Socket.IO, CSRF enforced on state-changing routes).
+
+
+#### `TASK-019`: Contact deletion with same-company Lead reassignment and Activity cleanup
+- **Objective:** Add the final `DELETE /api/contacts/:id` endpoint after real Lead and Activity models exist; perform same-company Lead reassignment, clear referencing Activity.contactId values, and delete the Contact atomically.
+- **Dependencies:** `TASK-008` (Contact CRUD), `TASK-009` (Lead model), and the Activity model introduced by the tracking implementation (`TASK-010`).
+- **Relevant documents:** `docs/database-schema.md` §§2.3, 2.4, 2.5, 3.1; `docs/auth-matrix.md` §§2, 5; `docs/api-contract.md` §B2 and §B11 #5.
+- **Expected files/modules:** Existing Contact validator/service/controller/routes and focused unit/replica-set integration tests; no placeholder models or test doubles.
+- **Acceptance criteria:** Admin and Sales Manager only; Marketing Manager and Sales Representative receive 403. Parent company must be active and in caller scope. If Leads reference the Contact, require a different replacement Contact from the exact same company and reassign every referencing Lead. Clear all referencing `Activities.contactId` values and delete the Contact in one MongoDB transaction. If no valid replacement exists, return a clear conflict and leave all records unchanged.
+- **Testing requirements:** Same-company replacement succeeds; cross-company/self/missing replacement fails; no-replacement with referencing Leads fails; Activity references are cleared; transaction rollback preserves Lead, Activity and Contact records; archived/out-of-scope Contact hidden.
+- **Security considerations:** Never accept a replacement Contact from another company; all dependent writes and Contact deletion must share one transaction.

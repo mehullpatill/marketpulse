@@ -41,18 +41,19 @@
 - **TASK-004 — Partly reviewed:** auth routes/services, cookie auth and seed script are present; configurable JWT_EXPIRES_IN still differs from fixed one-hour contract.
 - **TASK-005 — Implemented, reviewed:** Admin list, approval, rejection and manager assignment; current backend suite passes. Optional dependents preview absent.
 - **TASK-007 — Implemented and reviewed:** Companies model, seven API routes, validation, role/scope enforcement, derived fields, owner assignment, and archive/restore follow-up. **64 tests across 13 files pass on Node 22; no 501 responses remain.**
+- **TASK-008 — Implemented and reviewed:** Contacts model, validation, role/scope enforcement, shared active-company visibility, and four endpoints (list, create, get, update). Contact deletion is deferred to the final backend step after Leads and Activities exist. **73 tests across 15 files pass on Node 22.**
 - **TASK-013 — Partly reviewed:** notification model/indexes and recipient-owned endpoints present; transaction-aware post-commit integration remains outstanding.
 - **TASK-015 — Partly reviewed:** Socket.IO auth, personal rooms and disconnect helper present; missing Origin is still allowed.
 
-**Test evidence:** TASK-007 archive/restore follow-up reviewed with reported test result on Node 22: 13 test files passed, 64 tests passed, no failures; no 501 responses remain. Tests use the backend test suite; passing tests cover implemented code only, not unimplemented task acceptance criteria.
+**Test evidence:** TASK-007 archive/restore follow-up: 13 test files and 64 tests passed on Node 22; no 501 responses remain. TASK-008 independently re-run: 15 test files and 73 tests passed on Node 22, exit code 0. Passing tests cover implemented code only, not unimplemented task acceptance criteria.
 
 ## 5. Current implementation state
 
-Backend code exists for TASK-001–005, TASK-007, TASK-013 and TASK-015. TASK-006, TASK-008–012, TASK-014 and TASK-016–018 remain unimplemented. TASK-007 archive/restore follow-up is implemented and reviewed; no 501 responses remain.
+Backend code exists for TASK-001–005, TASK-007–009 (TASK-009 is next; TASK-008 is complete), TASK-013 and TASK-015. TASK-006, TASK-010–012, TASK-014 and TASK-016–018 remain unimplemented. TASK-007 archive/restore follow-up is implemented and reviewed; no 501 responses remain.
 
 ## 6. Pending work
 
-- TASK-007 archive/restore follow-up is complete and reviewed; proceed with TASK-008 (Contacts).
+- TASK-008 (Contacts, four endpoints) is implemented and reviewed; proceed with TASK-009 (Leads).
 - Implement remaining tasks in dependency order from tasks/backend-implementation-plan.md; run and capture actual test output at each gate.
 
 ## 7. Review findings and risks
@@ -67,7 +68,7 @@ Backend code exists for TASK-001–005, TASK-007, TASK-013 and TASK-015. TASK-00
 
 ## 8. Next action
 
-Start TASK-008 (Contacts).
+Start TASK-009 (Leads).
 
 ## 9. Update rule
 

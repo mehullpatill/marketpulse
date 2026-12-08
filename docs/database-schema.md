@@ -1,10 +1,10 @@
 # MarketPulse — Database Schema
 
-**Status:** Approved v1.1, 8 December 2026
+**Status:** Approved v1.2, 8 December 2026
 **Source of truth:** `docs/requirements-v1.0.md`, `docs/open-unknowns.md`, and supervisor-approved API/auth decisions A1–A4 and B1–B7 (8 December 2026).
 **Classification key:** **Verified** = explicitly stated in `docs/requirements-v1.0.md`; **Approved** = a schema/design choice explicitly confirmed in this conversation; **Assumption** = necessary interpretation not explicitly settled; **Recommendation** = proposed design choice, not a requirement; **Unknown** = must remain undecided pending the listed planning phase.
 
- > **Important:** This is the approved database schema baseline v1.1. It incorporates supervisor-approved API decisions B1–B7, including the nullable Leads.createdBy schema change. The U-05 field lists are approved; the activity metadata key allowlist is defined in the API contract.
+ > **Important:** This is the approved database schema baseline v1.2. It incorporates supervisor-approved API decisions B1–B7, including the nullable Leads.createdBy schema change, and removes the unneeded Lead-deletion cleanup rule. The U-05 field lists are approved; the activity metadata key allowlist is defined in the API contract.
 
 ## 1. Design overview and decisions
 
@@ -311,7 +311,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 |---|---|---|
 | Assigned user + due date + status | `{ assignedTo: 1, status: 1, dueAt: 1 }` | User’s task list, pending reminders and due-date queue |
 | Company + status | `{ companyId: 1, status: 1, dueAt: 1 }` | Company tasks; hide tasks when company archived |
-| Lead reference | `{ leadId: 1 }` | Find tasks associated with a lead; reassignment/deletion workflows |
+| Lead reference | `{ leadId: 1 }` | Find tasks associated with a lead |
 | Due date + status | `{ status: 1, dueAt: 1 }` | Scheduler’s daily candidate scan |
 | _id | Built-in unique | Task lookup |
 
@@ -367,7 +367,7 @@ Types use MongoDB/BSON terminology. “Required” describes the proposed persis
 | Campaign → CampaignAccounts | One Campaign to many membership periods | Dynamic audience history; at most one active row per campaign/company | **Verified** history; unique active-row index is **Recommendation** |
 | Campaign → Leads | One Campaign to many attributed Leads | Lead.campaignId is permanent once attributed | **Verified** |
 | Company → Tasks | One Company to many Tasks | Hide on archive, show on restore, delete on purge | **Verified** |
-| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required. On Lead deletion, set referencing Tasks.leadId to null in the same transaction | **Approved; cleanup approved (B5)** |
+| Lead → Tasks | One Lead to many Tasks (optional task lead link) | Optional `Task.leadId`; companyId remains required | **Recommendation** |
 | User → Tasks via assignedTo | One User to many Tasks | User deletion requires reassignment before deletion; Sales Manager task scope/assignment includes self and direct reports | **Approved (B7)** |
 | User → Notifications | One User to many Notifications | Recipient sees own notifications; durable/no TTL | **Verified** persistence; recipient reference is **Recommendation** |
 | Contact ↔ Activities | Contact may be associated with many Activities | Optional contactId; clear referencing Activities.contactId to null when Contact is deleted; visitorId remains event context | **Approved (B5)** |
@@ -381,9 +381,8 @@ MongoDB does not provide relational foreign-key constraints by default. Implemen
 3. **Company archive — Verified:** Set archive fields and set `leftAt` on all currently active CampaignAccounts rows. Hide company, contacts, leads, tasks and associated Activities from normal queries. Anonymous Activities remain unassociated until identified; if later back-filled to an archived company, they must remain hidden and must not be scored while archived.
 4. **Company restore — Verified:** Admin or Sales Manager can restore within 30 days; clear archive fields and restore visibility of associated contacts/leads/tasks.
 5. **Company purge — Verified:** Do not purge before purgeEligibleAt (archivedAt + 30 days). Delete Company, Contacts, Activities, Tasks and Leads. Preserve CampaignAccounts rows, companyNameSnapshot, and permanent Lead campaign attribution history where it remains represented by retained campaign reporting/snapshots. Company purge job is optional and last priority.
-6. **Lead deletion — Approved (B5):** Set referencing Tasks.leadId to null in the same transaction before deleting a Lead.
-7. **Campaign deletion — Approved (B6):** Delete a Campaign only when status is Draft and it has no attributed Leads.
-8. **Task reminders — Verified:** Completed tasks stop reminders immediately. The unique Notifications.dedupeKey is the proposed persisted once-per-task/date guard.
+6. **Campaign deletion — Approved (B6):** Delete a Campaign only when status is Draft and it has no attributed Leads.
+7. **Task reminders — Verified:** Completed tasks stop reminders immediately. The unique Notifications.dedupeKey is the proposed persisted once-per-task/date guard.
 
 ## 4. Index inventory summary
 

@@ -1,10 +1,10 @@
 # MarketPulse — API Contract (Parts A & B)
 
-**Status:** Approved v1.2 · Parts A & B · 8 December 2026
+**Status:** Approved v1.3 · Parts A & B · 8 December 2026
 **Scope:** Approved API contract for Part A and Part B resource endpoints, public demo tracking, analytics, and Socket.IO.
-**Sources of truth:** requirements-v1.0.md, database-schema.md v1.1, architecture.md, auth-matrix.md v1.2, and supervisor-approved decisions A1–A4 and B1–B7 dated 8 December 2026.
+**Sources of truth:** requirements-v1.0.md, database-schema.md v1.2, architecture.md, auth-matrix.md v1.2, and supervisor-approved decisions A1–A4 and B1–B7 dated 8 December 2026.
 
-Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.2 decisions include A1–A4 and B1–B7.
+Classification: **Approved** = confirmed decision or approved source requirement; **Recommendation** = proposed API detail; **Known limitation** = accepted v1 limitation; **Schema gap** = absent schema support accepted out of scope. Approved v1.3 incorporates A1–A4 and B1–B7, removes Lead deletion, and retains Contact deletion as a later endpoint.
 
 ## A1. Endpoint path baseline
 
@@ -564,9 +564,9 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Validation rules:** Reject client-supplied `createdBy`, `campaignId` (per `architecture.md` §3: never trust client-supplied campaign attribution), `convertedAt`, `notes` (or accept initial note only via dedicated endpoint), and unknown keys (`422`). If `contactId` is supplied, verify `contact.companyId === lead.companyId`. Verify `assignedTo` user is `Active` and role is `Sales Representative` or `Sales Manager`.
 - **Success response:** `201`; `{ success: true, data: { lead: LeadDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404` (company/contact missing, archived, or out of scope); `409 CONFLICT` (`contact.companyId !== lead.companyId` or ineligible `assignedTo`); `422`.
-- **Business rules:** Server sets `createdBy = currentUser._id` for authenticated lead creation; public unauthenticated website_form leads set `createdBy = null` (approved B1). If `status === 'Converted'`, set `convertedAt = now`. After DB commit, if `assignedTo` is set (and differs from creator or per notification rule), persist and emit `lead_assigned` Notification to `assignedTo`.
-- **Database operations:** Validate `Company`, optional `Contact`, optional `assignedTo` `User`; insert `Lead`; insert `Notification` (`lead_assigned`) if assigned.
-- **Transactional:** No for basic create (persist `Notification` after commit and emit Socket.IO `notification:new`).
+- **Business rules:** Server sets `createdBy = currentUser._id` for authenticated lead creation; public unauthenticated website_form leads set `createdBy = null` (approved B1). If `status === 'Converted'`, set `convertedAt = now`. When a non-null assignee is newly assigned, persist `lead_assigned` Notification in the same transaction; emit `notification:new` only after commit.
+- **Database operations:** Validate `Company`, optional `Contact`, optional `assignedTo` `User`; transactionally insert `Lead` and any `lead_assigned` Notification.
+- **Transactional:** Yes when a notification is created; commit Lead and Notification together, then emit Socket.IO event after commit.
 - **Security & idempotency:** CSRF required.
 
 ### 3. Get lead detail
@@ -584,7 +584,7 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Security & idempotency:** Idempotent read.
 
 ### 4. Update lead (including status changes & reopening)
-- **HTTP method and route:** `PATCH /api/leads/:id` *(Recommendation path)*
+- **HTTP method and route:** `PUT /api/leads/:id` *(assessment method; full resource update)*
 - **Authentication:** Required (Active user session).
 - **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
 - **Data scope and ownership rules:** Parent company active (`archivedAt: null`); `Admin` G, `Sales Manager` T+P, `Sales Representative` O (`assignedTo = currentUser._id`).
@@ -597,8 +597,8 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
   - Manage `convertedAt`: set `convertedAt = now` when entering `Converted`; clear `convertedAt = null` when reopened out of `Converted`.
   - **Lead status change notification:** When `status` changes, persist and emit `lead_status_changed` to `lead.assignedTo` (if set) and their relevant `Sales Manager` (`assignee.managerId` when assignee is a Sales Rep).
   - **Campaign conversion target check:** If `lead.campaignId` is set and status transitions into `Converted`, recompute campaign conversions (`retained Converted attributed leads + purgedConversionCount`). If `campaign.targetMetric === 'conversions'` and `count >= campaign.targetValue`, run atomic claim (`{ _id: campaignId, targetReachedAt: { $exists: false } }` → `$set: { targetReachedAt: now }`); if matched (`modifiedCount === 1`), notify `campaign.createdBy` and all Active `Marketing Manager`s (`campaign_target_reached`).
-- **Database operations:** Update `Lead`; optional atomic `Campaign` claim update; insert `Notifications` after commit.
-- **Transactional:** Single atomic updates per document (`Lead` update, then atomic `Campaign` claim if converted).
+- **Database operations:** Transactionally update `Lead` and insert `lead_status_changed` Notifications for the assignee and relevant Sales Manager; socket emission occurs after commit. Campaign conversion-target behavior is deferred until TASK-011 attribution exists.
+- **Transactional:** Yes when status changes and notifications are created; no campaign attribution/target logic in this task.
 - **Security & idempotency:** CSRF required; repeated identical status does not re-notify.
 
 ### 5. Assign or reassign lead
@@ -610,9 +610,9 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Validation rules:** Validate ObjectIds; verify `assignedTo` user (when non-null) is `Active` and role is `Sales Representative` or `Sales Manager` (and within Manager's team).
 - **Success response:** `200`; `{ success: true, data: { lead: LeadDetailDTO } }`.
 - **Error responses:** `400`; `401`; `403`; `404`; `409 CONFLICT`; `422`.
-- **Business rules:** If `assignedTo` is non-null and changed, persist and emit `lead_assigned` Notification to the new assignee after save (`requirements-v1.0.md` §1.9).
-- **Database operations:** Verify `Lead` + active `Company`; verify `Users`; update `Leads.assignedTo`; insert `Notification`.
-- **Transactional:** No (atomic `Lead` update; notification persisted after).
+- **Business rules:** If `assignedTo` is non-null and changed, transactionally persist `lead_assigned` Notification to the new assignee (`requirements-v1.0.md` §1.9); emit socket event only after commit.
+- **Database operations:** Verify `Lead` + active `Company`; verify `Users`; transactionally update `Leads.assignedTo` and insert `Notification`.
+- **Transactional:** Yes when assignment changes and a notification is created.
 - **Security & idempotency:** CSRF required; idempotent when assigning same user (no duplicate notification if unchanged).
 
 ### 6. Add lead note / follow-up
@@ -628,20 +628,6 @@ Schema reference: `database-schema.md` §2.4. Authorization reference: `auth-mat
 - **Database operations:** Atomic `$push` onto `Leads.notes`.
 - **Transactional:** No.
 - **Security & idempotency:** CSRF required.
-
-### 7. Delete lead
-- **HTTP method and route:** `DELETE /api/leads/:id` *(Recommendation path)*
-- **Authentication:** Required (Active user session).
-- **Allowed roles:** `Admin`, `Sales Manager`, `Sales Representative`. (`Marketing Manager`: `403 FORBIDDEN`).
-- **Data scope and ownership rules:** Parent company active; `Admin` G, `Sales Manager` T+P, `Sales Representative` O (`assignedTo = currentUser._id`).
-- **Request parameters and body:** Path `:id`.
-- **Validation rules:** Validate ObjectId `:id`.
-- **Success response:** `204` (or `200` with `{ deletedLeadId }`).
-- **Error responses:** `401`; `403`; `404`; `422`.
-- **Approved (B5):** On Lead deletion, set `Tasks.leadId = null` for linked tasks in the same transaction; Tasks remain attached to their required companyId.
-- **Database operations:** Update referencing `Tasks` (`{ leadId: :id }` → `$set: { leadId: null }`); delete `Lead`.
-- **Transactional:** **Yes (Required)** — clear referencing Tasks.leadId and delete the Lead in one MongoDB transaction.
-- **Security & idempotency:** CSRF required; second delete returns `404`.
 
 ---
 
@@ -1072,7 +1058,7 @@ The following decisions are approved and replace the former open items:
 2. **B2 — Sales Manager scope:** A Sales Manager's own company/lead records count as Team scope. Sales Managers may own companies and leads. Activities follow visibility of their parent company. Task scope includes the manager and their direct-report team members; unassigned tasks are not implicitly included.
 3. **B3 — Returning visitor at archived company:** Record the Activity unlinked (`companyId` and `contactId` absent/null), do not score it, create no Lead, and return HTTP 200.
 4. **B4 — Multiple matching campaigns:** Attribute to the matching campaign with earliest `startAt`; break ties by earliest `createdAt`.
-5. **B5 — Delete-reference cleanup:** On Contact deletion, set referencing `Activities.contactId = null`. On Lead deletion, set referencing `Tasks.leadId = null`.
+5. **B5 — Contact delete-reference cleanup:** On Contact deletion, set referencing `Activities.contactId = null`. No Lead deletion endpoint or Lead-to-Task cleanup operation is required in v1.
 6. **B6 — Campaign lifecycle:** Refresh active `CampaignAccounts.companyNameSnapshot` values in the same transaction when a Company is renamed. Permit Campaign deletion only when its status is `Draft` and it has no attributed Leads.
 7. **B7 — Task assignment and lead filtering:** Sales Managers may assign Tasks to themselves and their direct-report team members. All roles may filter `GET /api/leads` by `campaignId`, but results remain restricted to leads the caller is already authorized to see.
 
