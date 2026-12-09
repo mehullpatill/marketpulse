@@ -191,7 +191,7 @@ export async function evaluateAndClaimCampaignTarget({
   const claimed = await Campaign.findOneAndUpdate(
     { _id: campaign._id, targetReachedAt: { $exists: false } },
     { $set: { targetReachedAt: now } },
-    { new: true, session: session || undefined }
+    { returnDocument: 'after', session: session || undefined }
   );
 
   if (!claimed) {
@@ -412,7 +412,7 @@ export async function updateCampaign(
     const doc = await Campaign.findOneAndUpdate(
       { _id: existing._id },
       { $set: updateFields },
-      { new: true, runValidators: true, session }
+      { returnDocument: 'after', runValidators: true, session }
     );
     if (!doc) {
       throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Campaign not found.');

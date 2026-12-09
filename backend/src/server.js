@@ -105,7 +105,7 @@ if (isEntrypoint) {
   startServer({ listen: true })
     .then(({ config }) => {
       console.log(
-        `MarketPulse backend listening on port ${config.PORT} (${config.NODE_ENV}, timezone: ${config.APP_TIMEZONE})`
+        `Insyra backend listening on port ${config.PORT} (${config.NODE_ENV}, timezone: ${config.APP_TIMEZONE})`
       );
     })
     .catch((err) => {

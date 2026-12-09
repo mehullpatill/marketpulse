@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import jwt from 'jsonwebtoken';
 import { loadEnv, parseEnv, parseTrustProxy } from '../../src/config/env.js';
+import { parseJwtDurationMs, signAuthToken } from '../../src/utils/authCookie.js';
 
 const BASE_VALID_ENV = {
   MONGODB_URI: 'mongodb://127.0.0.1:27017/marketpulse_test',
@@ -107,5 +109,30 @@ describe('env configuration parser', () => {
     });
     expect(config.APP_TIMEZONE).toBe('America/New_York');
     expect(config.TRUST_PROXY).toBe(1);
+  });
+
+  it('enforces strict 1h JWT_EXPIRES_IN contract and keeps JWT expiry and cookie maxAge consistent', () => {
+    const omitted = parseEnv(BASE_VALID_ENV);
+    expect(omitted.JWT_EXPIRES_IN).toBe('1h');
+
+    const empty = parseEnv({ ...BASE_VALID_ENV, JWT_EXPIRES_IN: '   ' });
+    expect(empty.JWT_EXPIRES_IN).toBe('1h');
+
+    const explicit = parseEnv({ ...BASE_VALID_ENV, JWT_EXPIRES_IN: ' 1h ' });
+    expect(explicit.JWT_EXPIRES_IN).toBe('1h');
+
+    for (const invalidValue of ['7d', '2h', '30m', '3600s', 'invalid', '1hour', '-1h']) {
+      expect(() =>
+        parseEnv({ ...BASE_VALID_ENV, JWT_EXPIRES_IN: invalidValue })
+      ).toThrow(/JWT_EXPIRES_IN/);
+    }
+
+    const token = signAuthToken(
+      { _id: '507f1f77bcf86cd799439011', role: 'Admin' },
+      explicit
+    );
+    const decoded = jwt.verify(token, explicit.JWT_SECRET, { algorithms: ['HS256'] });
+    expect(decoded.exp - decoded.iat).toBe(3600);
+    expect(parseJwtDurationMs(explicit.JWT_EXPIRES_IN)).toBe(3600_000);
   });
 });

@@ -21,7 +21,7 @@ export async function scoreCompanyForActivity({ companyId, eventType, session = 
     const updated = await Company.findOneAndUpdate(
       { _id: companyId, archivedAt: null },
       { $inc: { 'intentBreakdown.repeatVisit': 1 } },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
     return {
       scorePoints: 0,
@@ -52,7 +52,7 @@ export async function scoreCompanyForActivity({ companyId, eventType, session = 
       $set: { [`intentBreakdown.${flag}`]: 1 },
       $inc: { intentScore: points },
     },
-    { new: false, session }
+    { returnDocument: 'before', session }
   );
 
   if (!previousDoc) {

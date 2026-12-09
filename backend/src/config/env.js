@@ -106,7 +106,14 @@ const envSchema = z
         (val) => val !== '<replace-with-strong-random-secret>',
         'JWT_SECRET must not use the example placeholder'
       ),
-    JWT_EXPIRES_IN: z.preprocess(emptyToUndefined, z.string().trim().min(1).default('1h')),
+    JWT_EXPIRES_IN: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .default('1h')
+        .refine((val) => val === '1h', 'JWT_EXPIRES_IN must be 1h')
+    ),
     APP_TIMEZONE: z.preprocess(
       emptyToUndefined,
       z

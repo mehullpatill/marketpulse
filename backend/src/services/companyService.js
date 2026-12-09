@@ -487,7 +487,7 @@ export function createCompanyService({
           const doc = await Company.findOneAndUpdate(
             { _id: existing._id, archivedAt: null },
             updateOps,
-            { new: true, runValidators: true, session }
+            { returnDocument: 'after', runValidators: true, session }
           );
           if (!doc) {
             throw new AppError(
@@ -524,7 +524,7 @@ export function createCompanyService({
       const updated = await Company.findOneAndUpdate(
         { _id: existing._id, archivedAt: null },
         updateOps,
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
 
       if (!updated) {
@@ -569,7 +569,7 @@ export function createCompanyService({
       const updated = await Company.findOneAndUpdate(
         { _id: existing._id, archivedAt: null },
         updateOps,
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
 
       if (!updated) {
@@ -615,7 +615,7 @@ export function createCompanyService({
               purgeEligibleAt,
             },
           },
-          { new: true, runValidators: true, session }
+          { returnDocument: 'after', runValidators: true, session }
         );
 
         if (!doc) {
@@ -698,7 +698,7 @@ export function createCompanyService({
               purgeEligibleAt: null,
             },
           },
-          { new: true, runValidators: true, session }
+          { returnDocument: 'after', runValidators: true, session }
         );
 
         if (!doc) {

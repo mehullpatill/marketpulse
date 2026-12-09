@@ -1,4 +1,4 @@
-# MarketPulse — Render Deployment Guide
+# Insyra — Render Deployment Guide
 
 **Status:** Approved single-origin deployment guide · 9 December 2026  
 **Architecture:** One Render Web Service running Express + Socket.IO (`backend/`) serving the built unified React SPA (`frontend/dist`), connected to MongoDB Atlas, with in-process `node-cron` scheduling in `Asia/Kolkata`.
@@ -102,7 +102,7 @@ Once Render reports the Web Service **Live** at `https://<your-domain>`:
    - Verify `DashboardPage` / sidebar shows `Realtime connected`, and DevTools `Network → WS` shows an active `wss://<your-domain>/socket.io/?EIO=4&transport=websocket` handshake returning `101 Switching Protocols`.
 6. **Scheduler startup verification:**
    - Check Render **Logs** at boot for:
-     `MarketPulse backend listening on port <PORT> (production, timezone: Asia/Kolkata)`
+     `Insyra backend listening on port <PORT> (production, timezone: Asia/Kolkata)`
      and confirm zero uncaught startup/catch-up reminder errors.
 
 ---

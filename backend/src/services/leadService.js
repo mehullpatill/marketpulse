@@ -484,7 +484,7 @@ export async function updateLead(
       const doc = await Lead.findOneAndUpdate(
         { _id: existing._id },
         { $set: updateFields },
-        { new: true, runValidators: true, session }
+        { returnDocument: 'after', runValidators: true, session }
       );
       if (!doc) {
         throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Lead not found.');
@@ -528,7 +528,7 @@ export async function updateLead(
   const updated = await Lead.findOneAndUpdate(
     { _id: existing._id },
     { $set: updateFields },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!updated) {
     throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Lead not found.');
@@ -568,7 +568,7 @@ export async function assignLead(leadId, body, caller, { socketService } = {}) {
       const doc = await Lead.findOneAndUpdate(
         { _id: existing._id },
         updateOps,
-        { new: true, runValidators: true, session }
+        { returnDocument: 'after', runValidators: true, session }
       );
       if (!doc) {
         throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Lead not found.');
@@ -600,7 +600,7 @@ export async function assignLead(leadId, body, caller, { socketService } = {}) {
   const updated = await Lead.findOneAndUpdate(
     { _id: existing._id },
     updateOps,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!updated) {
     throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Lead not found.');
@@ -625,7 +625,7 @@ export async function addLeadNote(leadId, body, caller) {
         },
       },
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   if (!updated) {

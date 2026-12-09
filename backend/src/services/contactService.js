@@ -217,7 +217,7 @@ export async function updateContact(contactId, body, caller) {
   const updated = await Contact.findOneAndUpdate(
     { _id: contactId, companyId: { $in: accessibleCompanyIds } },
     { $set: updateFields },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   if (!updated) {
